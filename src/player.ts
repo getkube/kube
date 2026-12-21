@@ -38,7 +38,7 @@ export class Player {
   }
   private playIntent = false;
   private startPosition = 0;
-  private fallingBack = false;
+  private starting = false;
   private nativePreparing = false;
   private metadataSeek?: () => void;
   private nativeTimer?: ReturnType<typeof setInterval>;
@@ -50,7 +50,11 @@ export class Player {
     this.audio.addEventListener('pause', () => { if (!this.priming) { this.update({ playing: false }); this.flush(); } });
     this.audio.addEventListener('waiting', () => { if (this.playIntent) this.update({ loading: true }); });
     this.audio.addEventListener('ended', () => { if (!this.priming) void this.ended(); });
-    this.audio.addEventListener('error', () => { void this.fallback(); });
+    this.audio.addEventListener('error', () => {
+      // During startup the play/buffer promise owns recovery. Handling the
+      // same error here too would skip a source or race the next track.
+      if (!this.starting && !this.priming && this.audio.error) void this.fallback();
+    });
     if (this.native) this.nativeTimer = setInterval(() => { void this.poll(); }, 1000);
     if ('mediaSession' in navigator && !this.native) {
       navigator.mediaSession.setActionHandler('play', () => { void this.resume(); });
@@ -84,7 +88,9 @@ export class Player {
   private async poll() {
     if (this.state.index < 0 || this.nativePreparing) return;
     try {
+      const generation = this.generation;
       const s = await NativePlayer.status();
+      if (generation !== this.generation || this.nativePreparing || this.starting) return;
       if (s.id && s.id !== this.current()?.videoId) {
         const index = this.state.queue.findIndex(t => t.videoId === s.id);
         if (index >= 0) {
@@ -93,7 +99,12 @@ export class Player {
         }
       }
       this.update({ playing: s.playing, loading: s.loading ?? false, buffered: s.buffered ?? 0 }); this.progress(s.position, s.duration);
-      if (s.error && !this.state.error) { if (this.sources.length) await this.fallback(); else this.failPlayback(); }
+      if (s.error && !this.state.error) {
+        if (this.sources.length) await this.fallback();
+        else if (s.id === this.current()?.videoId) await this.load(s.position, true);
+        else this.failPlayback();
+        return;
+      }
       if (s.ended && !this.handlingEnd && !this.state.error) await this.ended();
     } catch { this.update({ error: 'Android playback service is unavailable.', playing: false }); }
   }
@@ -118,7 +129,7 @@ export class Player {
     this.nativePreparing = this.native;
     if (!keepSession) this.playIntent = true;
     this.controller?.abort(); this.controller = new AbortController();
-    this.sources = []; this.sourceIndex = 0;
+    this.sources = []; this.sourceIndex = 0; this.starting = false;
     this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load();
     if (this.native) await NativePlayer.stop().catch(() => {});
     if (generation !== this.generation) return;
@@ -128,14 +139,23 @@ export class Player {
     this.update({ position: resumeAt, duration: track.lengthSeconds, buffered: 0, bufferTarget: Math.min(10, track.lengthSeconds || 10), loading: true, playing: false, error: '' });
     try {
       const api = new Invidious(this.library().settings);
-      const detail = await api.video(track.videoId, this.controller.signal, track);
+      const detail = await api.video(track.videoId, this.controller.signal, track, keepSession);
       if (generation !== this.generation) return;
       this.formats = audioFormats(detail.formats, this.library().settings.audioQuality, type => this.native || Boolean(this.audio.canPlayType(type)));
-      this.sources = this.formats.map(format => api.stream(track.videoId, format.itag, format.url));
+      // Signed proxy URLs can expire before cached metadata. Try the
+      // instance's resolver too, without contacting another provider.
+      const candidates = new Map<string, AudioFormat>();
+      for (const format of this.formats.slice(0, 4)) {
+        for (const url of [format.url, undefined]) {
+          candidates.set(api.stream(track.videoId, format.itag, url), format);
+        }
+      }
+      this.sources = [...candidates.keys()];
+      this.formats = [...candidates.values()];
       this.update({ duration: detail.track.lengthSeconds || track.lengthSeconds, bufferTarget: Math.min(10, detail.track.lengthSeconds || 10) });
       if (!this.sources.length) throw new Error('This track has no supported audio stream. It may be restricted or unavailable.');
       if ('mediaSession' in navigator && !this.native) navigator.mediaSession.metadata = new MediaMetadata({ title: track.title, artist: track.author, album: 'Kube' });
-      await this.startSource(generation);
+      await this.trySources(generation, 0);
       if (generation === this.generation) this.prefetchNext();
     } catch (e) {
       if (generation === this.generation) { this.nativePreparing = false; this.update({ loading: false, playing: false, error: e instanceof Error ? e.message : 'Could not load track.' }); }
@@ -198,21 +218,32 @@ export class Player {
     catch (error) {
       if (generation !== this.generation) return;
       if (error instanceof DOMException && error.name === 'NotAllowedError') this.update({ loading: false, error: 'Your audio is buffered. Press Play to start playback.' });
-      else if (!(error instanceof DOMException && ['AbortError', 'NotSupportedError'].includes(error.name))) throw error;
+      else if (this.playIntent) throw error;
+    }
+  }
+  private async trySources(generation: number, first: number) {
+    this.starting = true;
+    try {
+      for (let i = first; i < this.sources.length; i++) {
+        if (generation !== this.generation) return;
+        this.sourceIndex = i;
+        try {
+          await this.startSource(generation);
+          return;
+        } catch {
+          if (generation !== this.generation) return;
+        }
+      }
+      this.failPlayback();
+    } finally {
+      if (generation === this.generation) this.starting = false;
     }
   }
   private async fallback() {
-    if (!this.sources.length || this.fallingBack) return;
-    this.fallingBack = true;
-    const generation = this.generation;
+    if (!this.sources.length || this.starting || this.state.error) return;
     this.startPosition = this.state.position;
-    try {
-      while (++this.sourceIndex < Math.min(this.sources.length, 3)) {
-        if (generation !== this.generation) return;
-        try { await this.startSource(generation); return; } catch { if (generation !== this.generation) return; }
-      }
-      this.failPlayback();
-    } finally { this.fallingBack = false; }
+    this.cancelFade();
+    await this.trySources(this.generation, this.sourceIndex + 1);
   }
   private failPlayback() { this.nativePreparing = false; this.update({ loading: false, playing: false, error: 'The instance could not serve this audio. Try another track or change the instance in Settings. Your queue is preserved.' }); }
   async resume() {
@@ -220,10 +251,11 @@ export class Player {
     this.playIntent = true;
     if (this.state.error && !this.state.error.includes('Press Play')) return this.load(this.state.position, true);
     this.update({ error: '' });
+    const generation = this.generation;
     try {
       if (this.native) { await NativePlayer.resume(); this.update({ loading: true }); }
-      else await this.playBuffered(this.generation);
-    } catch { this.failPlayback(); }
+      else await this.playBuffered(generation);
+    } catch { if (generation === this.generation) await this.fallback(); }
   }
   pause() {
     this.playIntent = false;

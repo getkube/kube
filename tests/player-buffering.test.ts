@@ -67,3 +67,45 @@ it('changing quality preserves position and pause state', async () => {
     expect(player.snapshot().playing).toBe(true); expect(player.snapshot().position).toBe(12);
   } finally { player.destroy(); }
 });
+
+it('recovers when startup rejects without a media error event', async () => {
+  class RejectedAudio extends TestAudio {
+    async play() {
+      if (this.src.endsWith('/251')) throw new DOMException('Unsupported', 'NotSupportedError');
+      this.buffer(12);
+      await super.play();
+    }
+  }
+  vi.stubGlobal('Audio', RejectedAudio);
+  vi.stubGlobal('navigator', {});
+  const library = defaultLibrary();
+  const player = new Player(() => library, () => {});
+  try {
+    await player.play(track('abcdefghijk'));
+    expect(TestAudio.last.src).toContain('/140');
+    expect(player.snapshot()).toMatchObject({ playing: true, error: '' });
+  } finally { player.destroy(); }
+});
+
+it('leaves a stalled stream, stops after the last failure and preserves the queue', async () => {
+  vi.useFakeTimers();
+  class StalledAudio extends TestAudio {
+    async play() {
+      if (this.src.endsWith('/251')) return new Promise<void>(() => {});
+      this.dispatchEvent(new Event('error'));
+      throw new Error('Unavailable');
+    }
+  }
+  vi.stubGlobal('Audio', StalledAudio);
+  vi.stubGlobal('navigator', {});
+  const library = defaultLibrary();
+  const player = new Player(() => library, () => {});
+  try {
+    const queue = [track('abcdefghijk'), track('lmnopqrstuv')];
+    const play = player.play(queue[0], queue);
+    await vi.advanceTimersByTimeAsync(15001);
+    await play;
+    expect(player.snapshot()).toMatchObject({ loading: false, playing: false, queue, index: 0 });
+    expect(player.snapshot().error).toContain('instance');
+  } finally { player.destroy(); }
+});
