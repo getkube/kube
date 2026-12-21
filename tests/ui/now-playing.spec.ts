@@ -3,7 +3,7 @@ import {test,expect} from '@playwright/test';
 test('expanded player preserves playback, manages queue, exposes tabs and updates the title',async({page})=>{
   const tracks=['abcdefghijk','lmnopqrstuv','wxyzabcdefg','hijklmnopqr'].map((videoId,index)=>({videoId,title:`Test song ${index+1}`,author:'Test artist',authorId:'artist',lengthSeconds:20,videoThumbnails:[],musicVerified:true,musicSource:'youtube-music'}));
   await page.addInitScript(liked=>localStorage.setItem('CapacitorStorage.kube.library.v1',JSON.stringify({version:1,liked,hidden:[],artists:[],history:[],playlists:[],settings:{instance:'https://music.test',region:'GB',catalogProxy:'',sidebarExpanded:false,audioQuality:'high',rememberHistory:false,autoplay:false,discovery:.35,volume:.8}})),tracks);
-  const wav=Buffer.alloc(44+22050*2*20);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(22050,24);wav.writeUInt32LE(44100,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);
+  const wav = silentTrack();
   const metadata=new Map<string,number>();let resolutions=0;
   await page.route('**/catalog/**',route=>route.fulfill({status:503,body:'Unavailable'}));
   await page.route('https://music.test/**',async route=>{
@@ -92,4 +92,48 @@ test('expanded player preserves playback, manages queue, exposes tabs and update
   await page.locator('.account-button').click();await expect(page.getByRole('heading',{name:'Account settings',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Allow song again',exact:true}).click();
   taste=await page.evaluate(()=>JSON.parse(localStorage.getItem('CapacitorStorage.kube.library.v1')!));expect(taste.tasteExcludedTracks).toHaveLength(0);
+});
+
+function silentTrack() {
+  const wav=Buffer.alloc(44+22050*2*20);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(22050,24);wav.writeUInt32LE(44100,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);
+  return wav;
+}
+
+test('expired proxy URL and broken codec recover on the same instance', async ({ page }) => {
+  const track = { videoId: 'abcdefghijk', title: 'Recovered', author: 'Artist', lengthSeconds: 20,
+    musicSource: 'youtube-music', musicVerified: true };
+  await page.addInitScript(song => localStorage.setItem('CapacitorStorage.kube.library.v1', JSON.stringify({
+    version: 1, liked: [song], hidden: [], artists: [], history: [], playlists: [],
+    settings: { instance: 'https://music.test', region: 'GB', catalogProxy: '', audioQuality: 'high',
+      sidebarExpanded: false, rememberHistory: false, autoplay: false, discovery: .35, volume: .8 },
+  })), track);
+  const requests: string[] = [];
+  await page.route('**/catalog/**', route => route.fulfill({ status: 503 }));
+  await page.route('https://music.test/**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith('/api/v1/videos/')) return route.fulfill({ json: {
+      ...track, adaptiveFormats: [
+        { itag: '251', type: 'audio/wav', bitrate: 160000, url: '/videoplayback?expired=1' },
+        { itag: '140', type: 'audio/wav', bitrate: 128000 },
+      ],
+    } });
+    if (url.pathname === '/videoplayback') {
+      requests.push('expired');
+      return route.fulfill({ status: 403 });
+    }
+    if (url.pathname === '/latest_version') {
+      expect(url.searchParams.get('local')).toBe('true');
+      expect(url.searchParams.get('id')).toBe(track.videoId);
+      const itag = url.searchParams.get('itag')!;
+      requests.push(itag);
+      if (itag === '140') return route.fulfill({ contentType: 'audio/wav', body: silentTrack() });
+    }
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('navigation', { name: 'Library shortcuts' }).getByRole('button', { name: /Liked songs/ }).click();
+  await page.getByRole('button', { name: 'Play liked songs', exact: true }).click();
+  await expect(page).toHaveTitle('Kube - [playing Recovered]');
+  expect([...new Set(requests)]).toEqual(['expired', '251', '140']);
+  await expect(page.locator('.playback-error')).toHaveCount(0);
 });

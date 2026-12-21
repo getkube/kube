@@ -63,7 +63,21 @@ export async function prepareAudio(audio: HTMLAudioElement, seconds: number, sig
   signal.addEventListener('abort',restore,{once:true});
   audio.muted = true;
   try {
-    await audio.play();
+    // A stalled connection may never resolve play(), so bound that phase
+    // separately from waiting for ten seconds of buffered audio.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancel: () => void = () => {};
+    const deadline = new Promise<never>((_, reject) => {
+      cancel = () => reject(new DOMException('Aborted', 'AbortError'));
+      signal.addEventListener('abort', cancel, { once: true });
+      timer = setTimeout(() => reject(new Error('Audio startup timed out.')), 15000);
+    });
+    try {
+      await Promise.race([audio.play(), deadline]);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+    }
     if (signal.aborted) throw new DOMException('Aborted','AbortError');
     await waitForAudioBuffer(audio,seconds,signal,progress);
   } finally { signal.removeEventListener('abort',restore); restore(); }

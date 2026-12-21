@@ -25,3 +25,31 @@ describe('Invidious client', () => {
     await expect(requestJson('https://example.com/api/v1/search', abort.signal)).rejects.toMatchObject({ name: 'AbortError' });
   });
 });
+
+it('refreshes stale metadata, accepts mimeType and retries temporary instance outages once', async () => {
+  vi.stubGlobal('window', {});
+  const api = new Invidious({ ...defaultLibrary().settings, instance: 'https://music.test' });
+  const track = { videoId: 'abcdefghijk', title: 'Example', author: 'Artist', authorId: '',
+    musicSource: 'youtube-music' as const, lengthSeconds: 120, videoThumbnails: [] };
+  const detail = (token: string) => Response.json({ ...track, adaptiveFormats: [
+    { itag: 140, mimeType: 'audio/mp4', url: '/videoplayback?token=' + token },
+  ] });
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response('', { status: 503 }))
+    .mockResolvedValueOnce(detail('old')).mockResolvedValueOnce(detail('fresh'));
+  vi.stubGlobal('fetch', fetcher);
+  await api.video(track.videoId, undefined, track);
+  expect((await api.video(track.videoId, undefined, track)).formats[0].url).toContain('old');
+  expect((await api.video(track.videoId, undefined, track, true)).formats[0].url).toContain('fresh');
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it('requests incomplete stream metadata again just once', async () => {
+  vi.stubGlobal('window', {});
+  const api = new Invidious({ ...defaultLibrary().settings, instance: 'https://music.test' });
+  const track = { videoId: 'abcdefghijz', title: 'Example', author: 'Artist', authorId: '',
+    musicSource: 'youtube-music' as const, lengthSeconds: 120, videoThumbnails: [] };
+  const fetcher = vi.fn().mockImplementation(() => Promise.resolve(Response.json(track)));
+  vi.stubGlobal('fetch', fetcher);
+  expect((await api.video(track.videoId, undefined, track)).formats).toHaveLength(0);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
