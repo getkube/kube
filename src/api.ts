@@ -33,7 +33,7 @@ export async function requestJson(url: string, signal?: AbortSignal): Promise<un
       result = r.data;
       if (typeof result === 'string') { try { result = JSON.parse(result); } catch { throw new ApiError('Instance returned a web page instead of JSON. Its API may be disabled or protected by a challenge.'); } }
     } else {
-      const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.any([AbortSignal.timeout(18000), ...(signal ? [signal] : [])]), credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' } });
+      const r = await fetch(url, { signal: AbortSignal.any([AbortSignal.timeout(18000), ...(signal ? [signal] : [])]), credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' } });
       if (!r.ok) throw new ApiError(`Instance returned HTTP ${r.status}. It may be unavailable or rate-limited.`);
       if (!r.headers.get('content-type')?.includes('json')) throw new ApiError('Instance returned a web page instead of JSON. Its API may be disabled or protected by a challenge.');
       result = await r.json();
@@ -83,44 +83,28 @@ export class Invidious {
     const data = await this.get(`playlists/${id}`, { page: String(page) }) as { title?: string; videos?: unknown; videoCount?: number };
     return { title: data.title || 'Imported playlist', tracks: await this.musicPage(data.videos), scanned: Array.isArray(data.videos) ? data.videos.length : 0, count: data.videoCount || 0 };
   }
-  private async details(id: string, signal?: AbortSignal, fresh = false): Promise<VideoDetail> {
+  private async details(id: string, signal?: AbortSignal): Promise<VideoDetail> {
     if (!/^[\w-]{11}$/.test(id)) throw new ApiError('Invalid track ID.');
     const key = `${this.origin}:${this.settings.region}:${id}`;
-    if (fresh) cache.delete(key);
     const hit = cache.get(key);
     if (hit && hit.expires > Date.now()) return hit.data;
     const raw = await this.get(`videos/${id}`, { local: 'true' }, signal) as Record<string, unknown>;
     const track = trackSchema.parse(raw);
-    if (track.videoId !== id) throw new ApiError('The instance returned a different track.');
     const formats = (Array.isArray(raw.adaptiveFormats) ? raw.adaptiveFormats : []).flatMap((f: Record<string, unknown>) => {
-      const type = f?.type ?? f?.mimeType;
-      if (typeof type !== 'string' || !type.startsWith('audio/') || !/^\d+$/.test(String(f.itag))) return [];
-      return [{ itag: String(f.itag), type, bitrate: Number(f.bitrate) || 0, url: typeof f.url === 'string' ? f.url : undefined }];
+      if (typeof f.type !== 'string' || !f.type.startsWith('audio/') || !/^\d+$/.test(String(f.itag))) return [];
+      return [{ itag: String(f.itag), type: f.type, bitrate: Number(f.bitrate) || 0, url: typeof f.url === 'string' ? f.url : undefined }];
     });
     const data = { track, related: tracksFrom(raw.recommendedVideos), formats };
     if (cache.size > 100) cache.delete(cache.keys().next().value!);
-    if (formats.length) cache.set(key, { data, expires: Date.now() + 5 * 60_000 });
+    cache.set(key, { data, expires: Date.now() + 5 * 60_000 });
     return data;
   }
   async classify(track: Track, signal?: AbortSignal) {
     return catalogClassify(this.settings, track, signal);
   }
-  async video(id: string, signal?: AbortSignal, knownTrack?: Track, fresh = false): Promise<VideoDetail> {
-    let detail: VideoDetail;
-    try {
-      detail = await this.details(id, signal, fresh);
-    } catch (error) {
-      signal?.throwIfAborted();
-      if (fresh || !(error instanceof ApiError) || !/Cannot reach|HTTP 50[0234]\b/.test(error.message)) throw error;
-      detail = await this.details(id, signal, true);
-      fresh = true;
-    }
+  async video(id: string, signal?: AbortSignal, knownTrack?: Track) {
+    const detail = await this.details(id, signal);
     if (!await catalogClassify(this.settings, knownTrack?.videoId === id ? knownTrack : detail.track, signal) || detail.track.liveNow) throw new ApiError('This video has no supported music metadata.');
-    // Some instances intermittently return valid metadata without audio.
-    if (!fresh && !detail.formats.length) {
-      signal?.throwIfAborted();
-      return this.video(id, signal, knownTrack, true);
-    }
     return detail;
   }
   async related(id: string, signal?: AbortSignal) {
