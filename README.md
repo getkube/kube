@@ -1,6 +1,9 @@
 <!-- Header -->
 <div align="center">
-  <img src="brand/logo-rounded.png" width="108" height="108" alt="Kube logo" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo-dark.png" />
+    <img src="brand/logo.png" width="108" height="108" alt="Kube logo" />
+  </picture>
   <h1>Kube</h1>
 </div>
 

@@ -28,9 +28,24 @@ for (const runtime of ['tauri', 'electron']) {
     await expect(pin).toHaveAttribute('aria-pressed','false');
     await pin.click();
     await expect(pin).toHaveAttribute('aria-pressed','true');
+    for (const colorScheme of ['light','dark'] as const) {
+      await page.emulateMedia({colorScheme});
+      await page.mouse.move(10,100);
+      await expect(pin).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+      await expect(pin.locator('svg')).toHaveCSS('fill',colorScheme==='dark'?'rgb(96, 165, 255)':'rgb(21, 101, 216)');
+      await pin.hover();
+      await expect(pin).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+      expect(await pin.evaluate(el=>{
+        const hover=getComputedStyle(el,'::before');
+        return [hover.width,hover.height,hover.borderRadius];
+      })).toEqual(['32px','32px','50%']);
+    }
     for (const [width,height] of [[561,600],[320,600],[320,112]]) {
       await page.setViewportSize({width,height});
       await expect(pin).toBeInViewport({ratio:1});
+      await pin.hover();
+      await expect(pin).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+      await expect(pin.locator('svg')).toHaveCSS('fill','rgb(96, 165, 255)');
       expect(await page.locator('.topbar').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
     }
     await pin.click();

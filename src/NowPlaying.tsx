@@ -52,6 +52,11 @@ export function NowPlaying({close,onAdd,onArtist}:{close:()=>void;onArtist:(trac
         <div className="np-controls"><IconButton label="Shuffle queue" onClick={()=>player.shuffle()}><Shuffle/></IconButton><IconButton label="Previous song" onClick={()=>void player.previous()}><SkipBack/></IconButton><IconButton className="np-play" label={state.loading?'Pause buffering':state.playing?'Pause song':'Play song'} onClick={()=>player.toggle()}>{state.loading?<span className="spinner"/>:state.playing?<Pause fill="currentColor"/>:<Play fill="currentColor"/>}</IconButton><IconButton label="Next song" onClick={()=>void player.next()}><SkipForward/></IconButton><IconButton label={`Repeat ${state.repeat}`} active={state.repeat!=='off'} onClick={()=>player.repeat()}><Repeat/></IconButton></div>
         <p className="np-status" role="status">{state.error || (state.loading ? `Buffering ${Math.min(state.buffered,state.bufferTarget).toFixed(1)} / ${state.bufferTarget}s` : state.qualityLabel)}</p>
         {state.error && <button onClick={()=>void player.resume()}>Retry playback</button>}
+        <button className="np-divider" aria-label="Show queue, lyrics and related music"
+          aria-controls="np-content" onClick={()=>{
+            selectTab(tab);
+            document.getElementById(`np-tab-${tab}`)?.focus({preventScroll:true});
+          }}/>
       </section>
       <aside className="np-panel" aria-label="Listening details">
         <div className="np-tabs" role="tablist" aria-label="Listening details">{(['queue','lyrics','related'] as const).map(name=><button key={name} id={`np-tab-${name}`} role="tab" aria-selected={tab===name} aria-controls="np-content" tabIndex={tab===name?0:-1} onKeyDown={event=>{const names=['queue','lyrics','related'] as const;const index=names.indexOf(name);const next=event.key==='ArrowRight'?names[(index+1)%3]:event.key==='ArrowLeft'?names[(index+2)%3]:undefined;if(next){event.preventDefault();selectTab(next);document.getElementById(`np-tab-${next}`)?.focus();}}} onClick={()=>selectTab(name)}>{name==='queue'?'Queue':name==='lyrics'?'Lyrics':'Related'}</button>)}</div>

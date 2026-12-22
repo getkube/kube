@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+<svg fill="#1c1d18" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
   <title>Kube</title>
-  <path fill="#cabcff" d="M20 26a15 15 0 0 1 30 0v66c0 14-11 25-25 25a21 21 0 0 1-5-41Z"/>
-  <path fill="#e5f49c" d="M57 49c0-21 17-38 38-38h11a10 10 0 0 1 8 16L91 55a13 13 0 0 1-10 5H66a9 9 0 0 1-9-9Z"/>
-  <path fill="#ffad94" d="M57 79c0 21 17 38 38 38h11a10 10 0 0 0 8-16L91 73a13 13 0 0 0-10-5H66a9 9 0 0 0-9 9Z"/>
+  <path d="M20 26a15 15 0 0 1 30 0v66c0 14-11 25-25 25a21 21 0 0 1-5-41Z"/>
+  <path d="M57 49c0-21 17-38 38-38h11a10 10 0 0 1 8 16L91 55a13 13 0 0 1-10 5H66a9 9 0 0 1-9-9Z"/>
+  <path d="M57 79c0 21 17 38 38 38h11a10 10 0 0 0 8-16L91 73a13 13 0 0 0-10-5H66a9 9 0 0 0-9 9Z"/>
 </svg>

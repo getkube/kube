@@ -16,5 +16,6 @@ html = html.replace("script-src 'self'", "script-src 'sha256-" + digest + "'")
   .replace(sheet[0], () => '<style>' + dist(sheet[1]) + '</style>')
   .replace(/<link rel="manifest"[^>]*>/, '')
   .replaceAll('./icon-32.png', dataIcon('icon-32.png'))
+  .replaceAll('./icon-32-dark.png', dataIcon('icon-32-dark.png'))
   .replaceAll('./icon-180.png', dataIcon('icon-180.png'));
 writeFileSync('dist/Kube-v' + version + '.html', html);

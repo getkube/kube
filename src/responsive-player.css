@@ -1,7 +1,35 @@
+.np-header { position:relative; z-index:3; pointer-events:none }
+.np-header button, .np-header:has(.window-controls:not(.pin-only)) { pointer-events:auto }
+.np-header .icon-button, .np-header .window-controls button:not(:hover,.window-pin) {
+  border-radius:999px;
+  background-color:color-mix(in srgb,var(--paper) 72%,transparent);
+  color:var(--ink);
+}
+.np-header img { pointer-events:none }
 .np-header:has(.window-controls) img { margin-right:auto; margin-left:8px }
 .np-header .window-controls { border:0 }
-.window-controls .window-pin[aria-pressed=true] { background:var(--tonal); color:var(--primary) }
-.window-controls.pin-only .window-pin:hover { background:var(--layer-high); color:var(--ink) }
+.window-controls button.window-pin,
+.window-controls button.window-pin:hover {
+  position:relative;
+  isolation:isolate;
+  background:transparent;
+  color:var(--ink);
+}
+.window-controls button.window-pin[aria-pressed=true] { color:#1565d8 }
+@media (prefers-color-scheme:dark) {
+  .window-controls button.window-pin[aria-pressed=true] { color:#60a5ff }
+}
+.window-pin:hover::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  margin:auto;
+  width:32px;
+  height:32px;
+  border-radius:50%;
+  background:var(--layer-high);
+  z-index:-1;
+}
 @media (max-width:680px) {
   .window-controls:not(.pin-only) button { width:36px; min-width:36px }
 }
@@ -11,15 +39,21 @@
 .np-main > .cover.large { width:min(100%,clamp(120px,100dvh - 390px,540px)) }
 .np-track-heading h1 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
 .np-status { margin:4px 0 }
+.np-divider { display:none }
 
-/* The tab strip peeks out below the controls and docks under the header. */
+/* Scroll artwork behind the floating controls, but dock the tabs below them. */
+@media (min-width:761px) and (min-height:491px) {
+  .np-main { margin-top:-64px; padding-top:72px; scroll-padding-top:64px }
+}
 @media (max-width:760px) {
   dialog.now-playing-screen { padding:max(6px,var(--safe-top)) 14px max(8px,var(--safe-bottom)) }
   .np-header { margin-bottom:4px }
   .np-layout {
     --tabs-height:56px;
+    --header-space:52px;
     display:block;
-    height:calc(100% - 52px);
+    margin-top:calc(-1 * var(--header-space));
+    height:100%;
     overflow:auto;
     overscroll-behavior:contain;
     scroll-snap-type:y mandatory;
@@ -27,19 +61,43 @@
   .np-main, .np-panel { scroll-snap-align:start; scroll-snap-stop:always }
   .np-main {
     overflow:visible;
-    min-height:calc(100% - var(--tabs-height));
-    padding:8px 4px 16px;
+    position:relative;
+    min-height:100%;
+    padding:calc(var(--header-space) + 8px) 4px var(--header-space);
     justify-content:space-evenly;
   }
   .np-main > .cover.large { width:min(100%,clamp(100px,100dvh - 400px,420px)) }
-  .np-panel { border:0; padding:0; min-height:100% }
-  .np-tabs { position:sticky; top:0; z-index:2; height:var(--tabs-height) }
+  .np-panel { border:0; padding:0; min-height:calc(100% - var(--header-space)); scroll-margin-top:var(--header-space) }
+  .np-tabs { position:sticky; top:var(--header-space); z-index:2; height:var(--tabs-height) }
   .np-content { overflow:visible; scrollbar-gutter:auto }
   .np-controls { gap:clamp(4px,3vw,14px); margin:12px 0 6px }
   .np-track-heading { margin:14px 0 8px }
   .np-track-heading h1 { font-size:clamp(17px,5vw,22px) }
   .np-row>.icon-button { min-width:40px }
   .now-playing-screen .np-status { display:block }
+}
+
+@media (min-width:350px) and (max-width:760px) and (min-height:500px) {
+  .np-main .np-divider {
+    position:absolute;
+    bottom:0;
+    display:grid;
+    place-items:center;
+    width:88px;
+    height:44px;
+    padding:0;
+    border:0;
+    background:transparent;
+  }
+  .np-divider::after {
+    content:"";
+    width:40px;
+    height:4px;
+    border-radius:4px;
+    background:var(--secondary);
+    opacity:.6;
+  }
+  .np-divider:hover::after, .np-divider:focus-visible::after { opacity:1 }
 }
 
 @media (max-width:560px) {
@@ -80,7 +138,7 @@
   .workspace .topbar:not(:has(.window-controls)) { display:none }
   .app-shell:not(:has(.window-controls)) .player-bar { height:100dvh }
   dialog.now-playing-screen { padding:0 }
-  .np-layout { display:block; height:calc(100% - 36px); overflow:hidden }
+  .np-layout { --header-space:0px; display:block; height:calc(100% - 36px); overflow:hidden }
   .app-shell .player-bar, .np-layout .np-main {
     display:flex; align-items:center; justify-content:center; flex-direction:column;
     height:calc(100dvh - 36px); inset:auto 0 0; padding:0 12px; gap:6px;

@@ -3,24 +3,31 @@ import sharp from 'sharp';
 import { mkdir, writeFile, readFile, copyFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
-const emblem = await sharp(await readFile('brand/mark.svg')).png().toBuffer();
-const background = '#1c1d18';
-const tile = async radius => sharp(Buffer.from(
-  `<svg width="1024" height="1024"><rect width="1024" height="1024" rx="${radius}" fill="${background}"/></svg>`
-)).composite([{ input: await sharp(emblem).resize(800).png().toBuffer(), gravity: 'centre' }]).png().toBuffer();
-const icon = await tile(264);
-const square = await tile(0);
-await writeFile('assets/favicons/dark-transparent.png', emblem);
-await writeFile('assets/favicons/dark.png', square);
-await writeFile('brand/logo.png', square);
-await writeFile('brand/logo-rounded.png', icon);
-await writeFile('website/assets/logo.png', await sharp(icon).resize(192).png().toBuffer());
+const source = await readFile('brand/mark.svg', 'utf8');
+const light = source.match(/fill="([^"]+)"/)[1];
+const dark = '#ffffff';
+// Fixed icons need contrast on both light and dark desktops.
+const icon = '#7966bf';
+// Rasterize at the output size to avoid color fringes from resizing a PNG.
+const png = (color, size) => sharp(Buffer.from(source
+  .replace(light, color)
+  .replace('width="1024" height="1024"', `width="${size}" height="${size}"`))).png().toBuffer();
 await mkdir('build/icons', { recursive: true });
 await mkdir('public', { recursive: true });
-const png = (input, size) => sharp(input).resize(size, size).png().toBuffer();
-await writeFile('public/logo.png', await png(icon, 192));
-for (const size of [32, 180, 192, 512]) await writeFile(`public/icon-${size}.png`, await png(icon, size));
-await writeFile('public/icon-maskable.png', await png(square, 512));
+const original = await png(light, 1024);
+const reversed = await png(dark, 1024);
+await writeFile('assets/favicons/dark-transparent.png', original);
+await writeFile('assets/favicons/dark.png', original);
+await writeFile('brand/logo.png', original);
+await writeFile('brand/logo-dark.png', reversed);
+await writeFile('brand/logo-rounded.png', await png(icon, 1024));
+await writeFile('website/assets/logo.png', await png(light, 192));
+await writeFile('website/assets/favicon-dark.png', await png(dark, 32));
+await writeFile('public/logo.png', await png(light, 192));
+await writeFile('public/icon-32.png', await png(light, 32));
+await writeFile('public/icon-32-dark.png', await png(dark, 32));
+for (const size of [180, 192, 512]) await writeFile('public/icon-' + size + '.png', await png(icon, size));
+await sharp(await png(icon, 320)).extend({top:96,bottom:96,left:96,right:96,background:'#00000000'}).png().toFile('public/icon-maskable.png');
 await writeFile('build/icons/icon.png', await png(icon, 512));
 // ICO directory with PNG frames (supported by current Windows and Electron).
 const sizes = [16, 24, 32, 48, 64, 128, 256];
@@ -39,29 +46,34 @@ await writeFile('build/icons/icon.icns', Buffer.concat([icnsHeader, ...icns]));
 // Adaptive and themed launchers need only the transparent foreground.
 const res = 'android/app/src/main/res';
 await mkdir(`${res}/drawable-nodpi`, { recursive: true });
-await writeFile(`${res}/drawable-nodpi/kube_logo.png`, await png(emblem, 384));
+await writeFile(`${res}/drawable-nodpi/kube_logo.png`, await png(dark, 384));
 for (const [density, scale] of [['mdpi',1],['hdpi',1.5],['xhdpi',2],['xxhdpi',3],['xxxhdpi',4]]) {
-  const directory = `${res}/mipmap-${density}`; await mkdir(directory, { recursive: true });
-  const size = 48 * scale;
-  await writeFile(`${directory}/ic_launcher.png`, await png(icon, size));
-  const circle = Buffer.from(`<svg width="${size}" height="${size}"><circle cx="${size/2}" cy="${size/2}" r="${size/2}" fill="white"/></svg>`);
-  await sharp(square).resize(size, size).composite([{ input: circle, blend: 'dest-in' }]).png().toFile(`${directory}/ic_launcher_round.png`);
   const full = 108 * scale, safe = Math.round(full * 0.43);
-  const foreground = await sharp({ create: { width: full, height: full, channels: 4, background: '#00000000' } }).composite([{ input: await png(emblem, safe), gravity: 'centre' }]).png().toBuffer();
-  await writeFile(`${directory}/ic_launcher_foreground.png`, foreground);
-  const mono = await sharp(foreground).raw().toBuffer({ resolveWithObject: true });
-  for (let i = 0; i < mono.data.length; i += 4) mono.data[i] = mono.data[i + 1] = mono.data[i + 2] = 255;
-  await sharp(mono.data, { raw: mono.info }).png().toFile(`${directory}/ic_launcher_monochrome.png`);
+  for (const [mode, mark, artwork] of [['', light, original], ['night-', dark, reversed]]) {
+    const directory = res + '/mipmap-' + mode + density;
+    await mkdir(directory, { recursive: true });
+    const legacy = await png(mark, 48 * scale);
+    await writeFile(directory + '/ic_launcher.png', legacy);
+    await writeFile(directory + '/ic_launcher_round.png', legacy);
+    const foreground = await sharp({ create: { width: full, height: full, channels: 4, background: '#00000000' } })
+      .composite([{ input: await sharp(artwork).resize(safe).png().toBuffer(), gravity: 'centre' }]).png().toBuffer();
+    await writeFile(directory + '/ic_launcher_foreground.png', foreground);
+    if (mode) await writeFile(res + '/mipmap-' + density + '/ic_launcher_monochrome.png', foreground);
+  }
 }
-await writeFile(`${res}/values/ic_launcher_background.xml`, `<?xml version="1.0" encoding="utf-8"?><resources><color name="ic_launcher_background">${background}</color></resources>\n`);
+await writeFile(`${res}/values/ic_launcher_background.xml`, `<?xml version="1.0" encoding="utf-8"?><resources><color name="ic_launcher_background">#00000000</color></resources>\n`);
+// Keep adaptive icons available even when a night-specific legacy PNG exists.
 for (const version of [26, 33]) {
-  const directory = `${res}/mipmap-anydpi-v${version}`; await mkdir(directory, { recursive: true });
   const xml = `<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/>${version === 33 ? '<monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>' : ''}</adaptive-icon>\n`;
-  for (const name of ['ic_launcher', 'ic_launcher_round']) await writeFile(`${directory}/${name}.xml`, xml);
+  for (const mode of ['', 'night-']) {
+    const directory = `${res}/mipmap-${mode}anydpi-v${version}`;
+    await mkdir(directory, { recursive: true });
+    for (const name of ['ic_launcher', 'ic_launcher_round']) await writeFile(`${directory}/${name}.xml`, xml);
+  }
 }
 await mkdir('src-tauri/icons', { recursive: true });
 for (const [size, name] of [[32, '32x32'], [128, '128x128'], [256, '128x128@2x']]) {
-  await writeFile('src-tauri/icons/' + name + '.png', await sharp(icon).resize(size, size).toColourspace('srgb').ensureAlpha().png().toBuffer());
+  await writeFile('src-tauri/icons/' + name + '.png', await png(icon, size));
 }
 for (const name of ['icon.ico', 'icon.icns']) await copyFile('build/icons/' + name, 'src-tauri/icons/' + name);
 console.log('Generated app icons from brand/mark.svg for all app and website branding.');

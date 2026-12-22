@@ -44,7 +44,7 @@
   }
   .kube-rail .brand img, .topbar .mobile-brand img, .drawer-heading img,
   .np-header img, .account-intro > img {
-    content: url("../brand/mark.svg?inline");
+    content: url("../brand/logo-dark.png?inline");
   }
 }
 body, .app-shell, .workspace, .workspace .topbar, .kube-rail {background:var(--paper); color:var(--ink)}
@@ -147,7 +147,6 @@ dialog.now-playing-screen {background:var(--paper);color:var(--ink)}
 }
 
 .topbar .search-box input::placeholder,.search-box .search-submit {color:var(--secondary)}
-.now-playing-screen .np-header {background:var(--paper)}
 .update-notice button {color:var(--paper)}
 .app-shell .player-bar {box-shadow:none}
 .app-shell .mobile-nav button:not(.current) {background:none}
