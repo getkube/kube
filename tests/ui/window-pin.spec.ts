@@ -40,8 +40,13 @@ for (const runtime of ['tauri', 'electron']) {
         return [hover.width,hover.height,hover.borderRadius];
       })).toEqual(['32px','32px','50%']);
     }
-    for (const [width,height] of [[561,600],[320,600],[320,112]]) {
+    for (const [width,height] of [[561,600],[320,600],[350,600],[390,600],[320,112]]) {
       await page.setViewportSize({width,height});
+      if (width<=560 && height===600) {
+        const logo=page.locator('.topbar .mobile-brand');
+        if (runtime==='tauri' && width<=365) await expect(logo).toBeHidden();
+        else await expect(logo).toBeVisible();
+      }
       await expect(pin).toBeInViewport({ratio:1});
       await pin.hover();
       await expect(pin).toHaveCSS('background-color','rgba(0, 0, 0, 0)');

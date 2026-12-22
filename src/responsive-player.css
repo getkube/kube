@@ -1,13 +1,25 @@
 .np-header { position:relative; z-index:3; pointer-events:none }
 .np-header button, .np-header:has(.window-controls:not(.pin-only)) { pointer-events:auto }
-.np-header .icon-button, .np-header .window-controls button:not(:hover,.window-pin) {
+.np-header .icon-button {
   border-radius:999px;
   background-color:color-mix(in srgb,var(--paper) 72%,transparent);
   color:var(--ink);
 }
 .np-header img { pointer-events:none }
 .np-header:has(.window-controls) img { margin-right:auto; margin-left:8px }
-.np-header .window-controls { border:0 }
+.np-header .window-controls { border:0; gap:4px }
+.np-header .window-controls button {
+  width:32px;
+  min-width:32px;
+  height:32px;
+  border-radius:50%;
+}
+.np-header .window-controls button:not(.window-pin) {
+  color:var(--ink);
+  background:color-mix(in srgb,var(--paper) 72%,transparent);
+}
+.np-header .window-controls button:not(.window-pin):hover { background:var(--layer-high) }
+.np-header .window-controls button[aria-label="Close window"]:hover { background:#bc2739; color:white }
 .window-controls button.window-pin,
 .window-controls button.window-pin:hover {
   position:relative;
@@ -58,6 +70,11 @@
     overscroll-behavior:contain;
     scroll-snap-type:y mandatory;
   }
+  /* Keep the scrollbar clear of the floating window controls and cover. */
+  .np-layout::-webkit-scrollbar { width:4px }
+  .np-layout::-webkit-scrollbar-track { margin-block:calc(var(--header-space) + 8px) 8px }
+  .np-layout::-webkit-scrollbar-thumb { background:transparent }
+  .np-layout:is(:hover,:focus-within)::-webkit-scrollbar-thumb { background:var(--edge) }
   .np-main, .np-panel { scroll-snap-align:start; scroll-snap-stop:always }
   .np-main {
     overflow:visible;
@@ -112,7 +129,7 @@
 }
 @media (max-width:365px) {
   .workspace .topbar:has(.window-controls:not(.pin-only)) { column-gap:0 }
-  .topbar:has(.window-controls) .mobile-brand { padding:0 }
+  .topbar:has(.window-controls:not(.pin-only)) .mobile-brand { display:none }
   .topbar .window-controls:not(.pin-only) button { width:32px; min-width:32px }
 }
 
