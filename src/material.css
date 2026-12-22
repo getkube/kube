@@ -114,7 +114,7 @@ main .quick-dial-card img {object-fit:cover}
 .settings-card input:not([type=range],[type=checkbox]),dialog input:not([type=radio],[type=range],[type=checkbox]) {background:var(--panel);border-radius:16px;border-color:var(--edge)}
 .artist-spotlight,.artist-avatar,.empty-icon {background:var(--mint);color:var(--ink)}
 .playlist-cover,.library-card .playlist-cover {background:var(--tonal);color:var(--primary);border-radius:28%}
-dialog:not(.now-playing-screen,.select-popup),.player-menu,.track-menu,.toast {background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:24px;box-shadow:0 12px 48px #12102020}
+dialog:not(.now-playing-screen,.select-popup),.player-menu,.track-menu,.toast {--panel-radius:24px;background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:var(--panel-radius);box-shadow:0 12px 48px #12102020}
 dialog::backdrop {background:#13122370}
 .quality-options label:has(input:checked) {background:var(--tonal);border-color:var(--primary)}
 .playback-error,.failure {background:var(--rose);color:var(--ink);border:0;border-radius:18px}
@@ -163,7 +163,10 @@ main .listen-heading .primary:disabled {opacity:.65}
   main .listen-heading .icon-button {background:#e5deff}
 }
 
-dialog.select-popup {background:var(--panel);color:var(--ink);border-radius:20px;box-shadow:0 10px 34px #1411241a}
+dialog.select-popup {--panel-radius:20px;background:var(--panel);color:var(--ink);border-radius:var(--panel-radius);box-shadow:0 10px 34px #1411241a}
+dialog:not(.now-playing-screen)::-webkit-scrollbar-track {
+  margin-block:var(--panel-radius);
+}
 .select-popup button[aria-selected=true] {background:var(--tonal);color:var(--ink)}
 .window-controls button:hover {color:var(--ink)}
 .danger {color:#9f3027;background:#ffdfd8}
