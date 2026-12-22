@@ -45,7 +45,7 @@
 }
 body, .app-shell, .workspace, .workspace .topbar, .kube-rail {background:var(--paper); color:var(--ink)}
 .kube-rail, .workspace .topbar {border-color:transparent}
-.kube-rail .brand img,.topbar .mobile-brand img,.np-header img,.drawer-heading img {background:#19191b;border-radius:28%;padding:4px}
+.kube-rail .brand img,.topbar .mobile-brand img,.np-header img,.drawer-heading img {background:none;border-radius:0;padding:0}
 .kube-rail nav button, .kube-drawer nav button, button, .file-button {border-radius:99px}
 .kube-rail nav button.current, .kube-drawer nav button.current,
 .mobile-nav button.current, .track-row.selected, .np-row.current {background:var(--tonal);color:var(--ink)}
@@ -87,13 +87,21 @@ main .library-shortcuts button:nth-child(4) {background:var(--tonal)}
 main .library-shortcuts :is(svg,small) {color:inherit;flex:none}
 main .library-shortcuts button:hover {box-shadow:inset 0 0 0 2px currentColor}
 main .quick-dial {margin:0 0 32px}
-main .quick-dial-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:none;margin-top:16px}
-main .quick-dial-card {border:0;background:var(--layer);border-radius:20px;text-align:left;min-width:0}
-main .quick-dial-card .cover.large {border-radius:14px}
-main .quick-dial-card strong {font-size:15px}
-main .quick-dial-card small {font-size:13px;color:var(--secondary)}
-main .quick-dial-card :is(strong,small) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
-main .quick-dial-card:hover,.track-row:hover,.library-card:hover {background:var(--layer-high)}
+main .quick-dial-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+main .quick-dial-card {
+  display:block;
+  overflow:hidden;
+  width:100%;
+  min-width:0;
+  aspect-ratio:1;
+  border:0;
+  padding:0;
+  border-radius:16%;
+  background:var(--tonal);
+}
+main .quick-dial-card .cover {width:100%;height:100%;border-radius:inherit}
+main .quick-dial-card img {object-fit:cover}
+.track-row:hover,.library-card:hover {background:var(--layer-high)}
 .track-row,.sortable-row,.np-row {border-radius:18px;border-color:transparent}
 .track-row .track-title,.now-copy strong {font-size:15px;letter-spacing:-.015em}
 .cover,.np-song .cover {background:var(--tonal);color:var(--primary);border-radius:13px}
@@ -118,7 +126,6 @@ dialog.now-playing-screen {background:var(--paper);color:var(--ink)}
 @media (max-width:900px) {
   main .listen-heading {background-size:46% auto;background-position:right 2% center}
   main .library-shortcuts {grid-template-columns:repeat(2,minmax(0,1fr))}
-  main .quick-dial-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:650px) {
   main .listen-heading {background-size:42% auto;background-position:right 3% top 12px;padding:20px;border-radius:26px;gap:16px;min-height:0}
@@ -129,11 +136,6 @@ dialog.now-playing-screen {background:var(--paper);color:var(--ink)}
   .app-shell .player-bar {border-radius:22px}
 }
 @media (max-width:560px) {
-  main .quick-dial-grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 9px}
-  main .quick-dial-card {padding:0;background:transparent;border-radius:14px}
-  main .quick-dial-card .cover.large {aspect-ratio:1}
-  main .quick-dial-card strong {font-size:13px}
-  main .quick-dial-card small {font-size:12px}
   .mobile-nav button.current {border-radius:24px}
 }
 @media (prefers-reduced-motion:reduce) {

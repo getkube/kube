@@ -10,4 +10,9 @@ test('long lists show more and less without discarding saved tracks',async({page
   await expect(page.locator('.quick-dial-card')).toHaveCount(9);
   await expect(page.getByRole('region',{name:'Quick Dial',exact:true})).toBeHidden();
   await page.setViewportSize({width:390,height:844});await expect(page.getByRole('region',{name:'Quick Dial',exact:true})).toBeVisible();
+  const card = page.locator('.quick-dial-card').first();
+  await expect(card).toHaveAccessibleName(/Play Song \d+ by Artist/);
+  await expect(card).toHaveText('');
+  const box = (await card.boundingBox())!;
+  expect(Math.abs(box.width - box.height)).toBeLessThan(1);
 });

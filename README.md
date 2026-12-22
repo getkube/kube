@@ -1,7 +1,7 @@
 <!-- Header -->
 <div align="center">
-  <img src="brand/logo-rounded.png" width="200px" height="200px" />
-  <h1>kube</h1>
+  <img src="brand/logo-rounded.png" width="108" height="108" alt="Kube logo" />
+  <h1>Kube</h1>
 </div>
 
 <!-- Sheilds Section -->
@@ -36,3 +36,14 @@ Playback buffers ten seconds before starting, or the full duration of a shorter
 track, then keeps loading ahead. Web and desktop preloading follows the browser
 engine's buffering policy; Android can buffer up to five minutes ahead.
 
+## Screenshots
+
+![Kube home with a mix and music recommendations](docs/screenshots/home.png)
+
+<p align="center">
+  <img src="docs/screenshots/phone.png" width="31%" alt="Kube home in dark mode" />
+  <img src="docs/screenshots/quick-dial.png" width="31%" alt="Quick Dial with nine square album covers" />
+  <img src="docs/screenshots/now.png" width="31%" alt="Now Playing on a phone" />
+</p>
+
+[Desktop player and queue](docs/screenshots/player.png) · [Search](docs/screenshots/search.png) · [Settings](docs/screenshots/settings.png) · [Download site](docs/screenshots/website.png)

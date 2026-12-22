@@ -138,7 +138,15 @@ export function App() {
         {error && <Failure message={error} retry={() => setRefresh(n => n + 1)} />}
         {loading ? <Loading /> : <>
           {partial && view === 'home' && <p className="inline-note">Some recommendation sources are unavailable. Showing the music that loaded successfully.</p>}
-          {view === 'home' && results.length > 0 && <><section className="quick-dial" aria-label="Quick Dial"><h2>Quick Dial</h2><div className="quick-dial-grid">{results.slice(0,9).map(track=><button className="quick-dial-card" key={track.videoId} onClick={()=>void player.play(track,results)}><Cover track={track} large/><strong>{track.title}</strong><small>{track.author}</small></button>)}</div></section><div className="section-heading"><h2>{library.history.length || library.liked.length ? 'Recommended for you' : 'Discover music'}</h2><span className="result-count">{results.length ? results.length + ' tracks' : ''}</span></div>{rows(results,true)}</>}
+          {view === 'home' && results.length > 0 && <><section className="quick-dial" aria-label="Quick Dial"><h2>Quick Dial</h2><div className="quick-dial-grid">
+            {results.slice(0, 9).map(track => (
+              <button className="quick-dial-card" key={track.videoId}
+                aria-label={`Play ${track.title} by ${track.author}`}
+                onClick={() => void player.play(track, results)}>
+                <Cover track={track} />
+              </button>
+            ))}
+          </div></section><div className="section-heading"><h2>{library.history.length || library.liked.length ? 'Recommended for you' : 'Discover music'}</h2><span className="result-count">{results.length ? results.length + ' tracks' : ''}</span></div>{rows(results,true)}</>}
           {view === 'search' && searchArtists.length>0 && <><ArtistCard artist={searchArtists[0]} open={openArtist}/><nav className="artist-results" aria-label="Artist search results">{searchArtists.slice(1,7).map(value=><button key={value.authorId} onClick={()=>openArtist(value)}><ArtistPhoto artist={value}/><strong>{value.author}</strong></button>)}</nav></>}
           {(view === 'search' || view === 'artist') && (results.length ? <>{rows(results)}{hasMore && visibleTracks>=results.length && <button className="load-more" disabled={moreLoading} onClick={() => void loadMore()}>{moreLoading ? 'Loading…' : 'Load more'} <ArrowDown size={15} /></button>}</> : !error && <Empty title={view === 'search' && !query ? 'Search your music' : 'No tracks found'}>{view === 'search' && !query ? 'Search above for a song or artist to get started.' : 'Try a different search or check your Invidious connection.'}</Empty>)}
           {view === 'liked' && (library.liked.length ? <><button className="primary collection-play" onClick={() => void player.play(library.liked[0], library.liked)}><Play size={17} /> Play liked songs</button>{rows(library.liked)}</> : <Empty title="No liked songs yet">Tap the heart beside a track. Your liked songs will live here.</Empty>)}

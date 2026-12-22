@@ -73,12 +73,11 @@ by the JavaScript polling loop can undercount while the WebView is suspended.
 
 ## Brand icons
 
-`npm run icons` derives all application artwork from `brand/logo.png` and
-`brand/logo-rounded.png`. It runs automatically before development and production
+`npm run icons` derives all application artwork from `brand/mark.svg`. It runs automatically before development and production
 builds. Outputs include the in-app logo, favicon, Apple touch icon, web manifest
 icons, Windows ICO, macOS ICNS, Linux PNG, and Android legacy, round, adaptive,
 and monochrome launcher icons. Android foreground artwork is padded for launcher
-masking. No replacement brand artwork is generated.
+masking.
 
 ## GitHub release attachments
 
