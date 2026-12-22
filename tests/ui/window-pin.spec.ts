@@ -1,0 +1,39 @@
+import { test, expect } from '@playwright/test';
+
+for (const runtime of ['tauri', 'electron']) {
+  test(`${runtime} retains Stay on top while resizing into the mini-player`, async ({page}) => {
+    await page.addInitScript(runtime => {
+      let pinned = false;
+      if (runtime === 'tauri') {
+        Object.assign(window, {isTauri:true, __TAURI_INTERNALS__:{
+          metadata:{currentWindow:{label:'main'}},
+          transformCallback:()=>1,
+          invoke:async (command:string, args:{value:boolean})=>{
+            if (command==='plugin:window|set_always_on_top') pinned=args.value;
+            if (command==='plugin:window|is_always_on_top') return pinned;
+            if (command==='plugin:window|is_maximized') return false;
+          },
+        }});
+      } else {
+        Object.assign(window,{kubeDesktop:{
+          isAlwaysOnTop:async()=>pinned,
+          setAlwaysOnTop:async(value:boolean)=>pinned=value,
+          updateStatus:async()=>({status:'unavailable'}),
+          onUpdate:()=>()=>{},
+        }});
+      }
+    },runtime);
+    await page.goto('/');
+    const pin=page.getByRole('button',{name:'Stay on top'});
+    await expect(pin).toHaveAttribute('aria-pressed','false');
+    await pin.click();
+    await expect(pin).toHaveAttribute('aria-pressed','true');
+    for (const [width,height] of [[561,600],[320,600],[320,112]]) {
+      await page.setViewportSize({width,height});
+      await expect(pin).toBeInViewport({ratio:1});
+      expect(await page.locator('.topbar').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    }
+    await pin.click();
+    await expect(pin).toHaveAttribute('aria-pressed','false');
+  });
+}

@@ -5,7 +5,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'kube', privileges: { standard: 
 app.setAppUserModelId('app.kube.music');
 let window;
 function createWindow() {
-  window = new BrowserWindow({ width: 1440, height: 940, minWidth: 390, minHeight: 640, title: 'Kube', icon: path.join(__dirname, '../dist/icon-512.png'), backgroundColor: '#101113', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true } });
+  window = new BrowserWindow({ width: 1440, height: 940, minWidth: 320, minHeight: 112, title: 'Kube', icon: path.join(__dirname, '../dist/icon-512.png'), backgroundColor: '#101113', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true } });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', e => e.preventDefault());
   window.loadURL('kube://app/index.html');
@@ -21,6 +21,14 @@ app.whenReady().then(() => {
   });
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+  ipcMain.handle('kube:always-on-top', (event, enabled) => {
+    if (event.sender !== window.webContents || event.senderFrame?.url !== 'kube://app/index.html') throw new Error('Untrusted request');
+    if (enabled !== undefined) {
+      if (typeof enabled !== 'boolean') throw new Error('Invalid pin state');
+      window.setAlwaysOnTop(enabled);
+    }
+    return window.isAlwaysOnTop();
+  });
   ipcMain.handle('kube:request', async (event, input) => {
     if (event.senderFrame?.url !== 'kube://app/index.html') throw new Error('Untrusted request');
     if (typeof input !== 'string' || input.length > 4096) throw new Error('Invalid request');

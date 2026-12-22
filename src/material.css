@@ -42,6 +42,10 @@
     --rose: #502f2b;
     --lime: #333c1a;
   }
+  .kube-rail .brand img, .topbar .mobile-brand img, .drawer-heading img,
+  .np-header img, .account-intro > img {
+    content: url("../brand/mark.svg?inline");
+  }
 }
 body, .app-shell, .workspace, .workspace .topbar, .kube-rail {background:var(--paper); color:var(--ink)}
 .kube-rail, .workspace .topbar {border-color:transparent}

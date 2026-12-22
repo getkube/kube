@@ -1,4 +1,5 @@
 import { ArtistLinks } from './ArtistLinks';
+import { DesktopWindow } from './DesktopWindow';
 import { TasteActions } from './TasteActions';
 import { QueueList } from './QueueList';
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
@@ -21,6 +22,14 @@ export function NowPlaying({close,onAdd,onArtist}:{close:()=>void;onArtist:(trac
   const [lyrics,setLyrics] = useState({text:'',source:''});
   const [busy,setBusy] = useState(false), [error,setError] = useState('');
   const [retry,setRetry] = useState(0);
+  function selectTab(name: typeof tab) {
+    setTab(name);
+    const content = document.getElementById('np-content');
+    if (name !== tab) content?.scrollTo(0, 0);
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      content?.closest('.np-panel')?.scrollIntoView({block: 'start'});
+    }
+  }
   useEffect(()=>{
     const controller = new AbortController();
     setVisible(12);setError(''); setRelated([]); setLyrics({text:'',source:''});
@@ -34,7 +43,7 @@ export function NowPlaying({close,onAdd,onArtist}:{close:()=>void;onArtist:(trac
     return ()=>controller.abort();
   },[track?.videoId,tab,retry,library.settings.instance,library.settings.region,library.settings.catalogProxy]);
   return <dialog className="now-playing-screen" aria-label="Now playing" ref={node=>{if(node&&!node.open)node.showModal();}} onCancel={close}>
-    <header className="np-header"><IconButton label="Collapse player" onClick={close}><ChevronDown/></IconButton><span/><img src="./logo.png" alt="Kube"/></header>
+    <header className="np-header" data-tauri-drag-region><IconButton label="Collapse player" onClick={close}><ChevronDown/></IconButton><img src="./logo.png" alt="Kube"/><DesktopWindow/></header>
     {!track ? <Empty title="Nothing playing">Choose a song to start listening.</Empty> : <div className="np-layout">
       <section className="np-main" aria-label="Current track">
         <Cover key={track.videoId} track={track} large square/>
@@ -45,7 +54,7 @@ export function NowPlaying({close,onAdd,onArtist}:{close:()=>void;onArtist:(trac
         {state.error && <button onClick={()=>void player.resume()}>Retry playback</button>}
       </section>
       <aside className="np-panel" aria-label="Listening details">
-        <div className="np-tabs" role="tablist" aria-label="Listening details">{(['queue','lyrics','related'] as const).map(name=><button key={name} id={`np-tab-${name}`} role="tab" aria-selected={tab===name} aria-controls="np-content" tabIndex={tab===name?0:-1} onKeyDown={event=>{const names=['queue','lyrics','related'] as const;const index=names.indexOf(name);const next=event.key==='ArrowRight'?names[(index+1)%3]:event.key==='ArrowLeft'?names[(index+2)%3]:undefined;if(next){event.preventDefault();setTab(next);document.getElementById(`np-tab-${next}`)?.focus();}}} onClick={()=>setTab(name)}>{name==='queue'?'Queue':name==='lyrics'?'Lyrics':'Related'}</button>)}</div>
+        <div className="np-tabs" role="tablist" aria-label="Listening details">{(['queue','lyrics','related'] as const).map(name=><button key={name} id={`np-tab-${name}`} role="tab" aria-selected={tab===name} aria-controls="np-content" tabIndex={tab===name?0:-1} onKeyDown={event=>{const names=['queue','lyrics','related'] as const;const index=names.indexOf(name);const next=event.key==='ArrowRight'?names[(index+1)%3]:event.key==='ArrowLeft'?names[(index+2)%3]:undefined;if(next){event.preventDefault();selectTab(next);document.getElementById(`np-tab-${next}`)?.focus();}}} onClick={()=>selectTab(name)}>{name==='queue'?'Queue':name==='lyrics'?'Lyrics':'Related'}</button>)}</div>
         <div className="np-content" id="np-content" role="tabpanel" aria-labelledby={`np-tab-${tab}`}>
           {tab==='queue' ? <><div className="np-caption"><span>{state.queue.length} tracks</span><span>Now & next</span></div><QueueList onAdd={onAdd}/></> : busy ? <Loading/> : error ? <Failure message={error} retry={()=>setRetry(n=>n+1)}/> : tab==='lyrics' ? lyrics.text ? <><pre className="np-lyrics">{lyrics.text}</pre>{lyrics.source&&<p className="np-source">{lyrics.source}</p>}</> : <Empty title="No lyrics available">This track has no lyrics in the music catalog.</Empty> : related.length ? related.slice(0,visible).map(item=><div className="np-row" key={item.videoId}><button className="np-song" onClick={()=>void player.play(item,[item,...related.filter(t=>t.videoId!==item.videoId)])}><Cover track={item}/><span><strong>{item.title}</strong><small>{item.author}</small></span></button><IconButton label={`Queue ${item.title}`} onClick={()=>player.enqueue(item)}><Plus size={18}/></IconButton></div>) : <Empty title="No related music available">Try another song.</Empty>}
           {tab==='related'&&<div className="track-pagination">{visible<related.length&&<button onClick={()=>setVisible(n=>n+12)}>Show more</button>}{visible>12&&<button onClick={()=>setVisible(12)}>Show less</button>}</div>}

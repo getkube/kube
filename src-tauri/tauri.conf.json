@@ -15,8 +15,8 @@
         "title": "Kube",
         "width": 1280,
         "height": 820,
-        "minWidth": 680,
-        "minHeight": 480,
+        "minWidth": 320,
+        "minHeight": 112,
         "decorations": false,
         "resizable": true
       }

@@ -1,0 +1,102 @@
+.np-header:has(.window-controls) img { margin-right:auto; margin-left:8px }
+.np-header .window-controls { border:0 }
+.window-controls .window-pin[aria-pressed=true] { background:var(--tonal); color:var(--primary) }
+.window-controls.pin-only .window-pin:hover { background:var(--layer-high); color:var(--ink) }
+@media (max-width:680px) {
+  .window-controls:not(.pin-only) button { width:36px; min-width:36px }
+}
+.np-tabs button { min-width:0; padding-inline:6px }
+.np-tabs button:not([aria-selected=true]):hover { background:var(--layer-high); color:var(--ink) }
+.np-tabs button:focus-visible { outline-offset:-3px }
+.np-main > .cover.large { width:min(100%,clamp(120px,100dvh - 390px,540px)) }
+.np-track-heading h1 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
+.np-status { margin:4px 0 }
+
+/* The tab strip peeks out below the controls and docks under the header. */
+@media (max-width:760px) {
+  dialog.now-playing-screen { padding:max(6px,var(--safe-top)) 14px max(8px,var(--safe-bottom)) }
+  .np-header { margin-bottom:4px }
+  .np-layout {
+    --tabs-height:56px;
+    display:block;
+    height:calc(100% - 52px);
+    overflow:auto;
+    overscroll-behavior:contain;
+    scroll-snap-type:y mandatory;
+  }
+  .np-main, .np-panel { scroll-snap-align:start; scroll-snap-stop:always }
+  .np-main {
+    overflow:visible;
+    min-height:calc(100% - var(--tabs-height));
+    padding:8px 4px 16px;
+    justify-content:space-evenly;
+  }
+  .np-main > .cover.large { width:min(100%,clamp(100px,100dvh - 400px,420px)) }
+  .np-panel { border:0; padding:0; min-height:100% }
+  .np-tabs { position:sticky; top:0; z-index:2; height:var(--tabs-height) }
+  .np-content { overflow:visible; scrollbar-gutter:auto }
+  .np-controls { gap:clamp(4px,3vw,14px); margin:12px 0 6px }
+  .np-track-heading { margin:14px 0 8px }
+  .np-track-heading h1 { font-size:clamp(17px,5vw,22px) }
+  .np-row>.icon-button { min-width:40px }
+  .now-playing-screen .np-status { display:block }
+}
+
+@media (max-width:560px) {
+  .workspace .topbar:has(.window-controls) {
+    display:grid; height:auto; padding:8px 12px 12px; gap:8px 4px;
+    grid-template-columns:44px 1fr 44px 44px auto;
+  }
+  .topbar .window-controls { grid-area:1/5; height:44px }
+  .topbar .window-controls button { width:36px; min-width:36px; height:44px; min-height:44px }
+  .topbar:has(.window-controls) .mobile-brand span { display:none }
+  .topbar:has(.window-controls) .search-box { width:100% }
+}
+@media (max-width:365px) {
+  .workspace .topbar:has(.window-controls:not(.pin-only)) { column-gap:0 }
+  .topbar:has(.window-controls) .mobile-brand { padding:0 }
+  .topbar .window-controls:not(.pin-only) button { width:32px; min-width:32px }
+}
+
+@media (max-height:490px) {
+  .np-main > .cover.large { display:none }
+  .np-main { justify-content:safe center }
+  .np-track-heading { margin:4px 0 }
+  .np-controls { margin:8px 0 }
+}
+
+/* Short desktop windows keep the existing playback session and window buttons. */
+@media (max-height:340px) and (pointer:fine), (max-width:560px) and (max-height:420px) and (pointer:fine) {
+  .app-shell { padding:0 }
+  .app-shell > :is(nav,aside,.drawer-trigger), .workspace main,
+  .workspace .topbar > :not(.window-controls),
+  .np-header img, .np-main > :not(.np-controls,.np-seek),
+  .np-layout .np-panel, .player-bar > :is(.now-playing,.player-extras) { display:none }
+  .workspace .topbar, .workspace .topbar:has(.window-controls), .now-playing-screen .np-header {
+    display:flex; height:36px; min-height:36px; padding:0; margin:0; gap:0;
+  }
+  .topbar .window-controls, .np-header .window-controls { height:36px; margin-left:auto }
+  .topbar .window-controls button, .np-header .icon-button { height:36px; min-height:36px }
+  .workspace .topbar:not(:has(.window-controls)) { display:none }
+  .app-shell:not(:has(.window-controls)) .player-bar { height:100dvh }
+  dialog.now-playing-screen { padding:0 }
+  .np-layout { display:block; height:calc(100% - 36px); overflow:hidden }
+  .app-shell .player-bar, .np-layout .np-main {
+    display:flex; align-items:center; justify-content:center; flex-direction:column;
+    height:calc(100dvh - 36px); inset:auto 0 0; padding:0 12px; gap:6px;
+    background:var(--paper); border:0; border-radius:0;
+  }
+  .player-bar .transport { display:contents }
+  .player-bar .transport-buttons, .np-main .np-controls { gap:8px; margin:0 }
+  .app-shell .player-bar .transport-buttons > .icon-button, .np-controls .icon-button {
+    display:inline-flex; width:44px; min-width:44px; height:44px; padding:0;
+  }
+  .player-bar .seek, .np-main .np-seek {
+    order:1; flex:none; position:static; width:min(100%,460px); margin:0; height:36px;
+  }
+  .player-bar .seek span { display:block }
+  .player-bar .seek input { height:24px }
+}
+@media (max-height:145px) and (pointer:fine) {
+  .player-bar .transport .seek, .np-main .np-seek { display:none }
+}

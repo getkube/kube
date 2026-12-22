@@ -7,6 +7,8 @@ import type { UpdateStatus } from './update-types';
 
 declare global {
   interface Window { kubeDesktop?: {
+    isAlwaysOnTop: () => Promise<boolean>;
+    setAlwaysOnTop: (enabled: boolean) => Promise<boolean>;
     catalogRequest?: (path: string, body: string) => Promise<string>;
     request: (url: string) => Promise<unknown>;
     updateStatus: () => Promise<UpdateStatus>; checkUpdate: () => Promise<UpdateStatus>;
