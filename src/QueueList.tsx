@@ -1,8 +1,9 @@
+import {DownloadActions} from './Offline';
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {GripVertical,X,MoreHorizontal} from 'lucide-react';
 import type {Track} from './model';
 import {useApp} from './context';
-import {Cover,IconButton} from './components';
+import {Cover,IconButton,Modal} from './components';
 
 export function QueueList({onAdd}:{onAdd:(track:Track)=>void}) {
   const {player}=useApp();const state=useSyncExternalStore(player.subscribe,player.snapshot);
@@ -34,7 +35,7 @@ export function QueueList({onAdd}:{onAdd:(track:Track)=>void}) {
       onPointerCancel={cancel} onLostPointerCapture={cancel}
       onKeyDown={event=>{const to=event.key==='ArrowUp'?index-1:event.key==='ArrowDown'?index+1:event.key==='Home'?state.index+1:event.key==='End'?state.queue.length-1:undefined;if(to!==undefined){event.preventDefault();if(to>state.index&&to<state.queue.length){player.reorder(index,to);announce(`Moved ${track.title} to position ${to+1}`);requestAnimationFrame(()=>root.current?.querySelectorAll<HTMLButtonElement>('.queue-grip')[to]?.focus());}}}}><GripVertical size={20}/></button>
     <button className="queue-song" aria-label={`Play queue song ${index+1}: ${track.title}`} aria-current={index===state.index?'true':undefined} onClick={()=>void player.play(track,state.queue)}><Cover track={track}/><span><strong>{track.title}</strong><small>{track.author}</small></span>{index===state.index&&<small className="queue-now">Now playing</small>}</button>
-    <div className="menu-wrap"><IconButton label={`Options for queued ${track.title}`} onClick={()=>setMenu(menu===index?null:index)}><MoreHorizontal size={19}/></IconButton>{menu===index&&<><button className="menu-dismiss" aria-label="Close queue options" onClick={()=>setMenu(null)}/><div className="track-menu" role="menu"><button role="menuitem" onClick={()=>{setMenu(null);onAdd(track);}}>Add to playlist</button></div></>}</div>
+    <div className="menu-wrap"><IconButton label={`Options for queued ${track.title}`} onClick={()=>setMenu(menu===index?null:index)}><MoreHorizontal size={19}/></IconButton>{menu===index&&<Modal title={track.title} close={()=>setMenu(null)}><div className="np-song-options" role="menu"><DownloadActions track={track} close={()=>setMenu(null)}/><button role="menuitem" onClick={()=>{setMenu(null);onAdd(track);}}>Add to playlist</button></div></Modal>}</div>
     <IconButton label={`Remove queue song ${index+1}`} disabled={index===state.index} onClick={()=>player.remove(index)}><X size={17}/></IconButton>
   </div>)}<div className="track-pagination">{visible<state.queue.length&&<button onClick={()=>setVisible(n=>n+12)}>Show more</button>}{visible>12&&<button onClick={()=>setVisible(12)}>Show less</button>}</div></div>;
 }

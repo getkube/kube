@@ -4,10 +4,12 @@ import { createContext, useContext, useRef, useState, useEffect, useSyncExternal
 import { type Library, type Track, type Listen } from './model';
 import { saveLibrary } from './storage';
 import { Player } from './player';
+import { useConnectedPlayer } from './connected-player';
 
 type Context = {
   library: Library; update: (fn: (old: Library) => Library) => void;
-  player: Player; notice: string; notify: (message: string) => void;
+  player: ReturnType<typeof useConnectedPlayer>['player']; localPlayer:Player;
+  connection:ReturnType<typeof useConnectedPlayer>; notice: string; notify: (message: string) => void;
   like: (track: Track) => void; hide: (track: Track) => void;
   storageWarning: string; recover: (library: Library) => Promise<void>;
 };
@@ -37,9 +39,10 @@ export function AppProvider({ initial, warning = '', children }: { initial: Libr
     update(old => ({ ...old, history: [listen, ...old.history.filter(h => h.at !== listen.at)].slice(0, 3000) }));
   });
   const player = playerRef.current;
+  const connection=useConnectedPlayer(player,account.user?.id,library,update,notify);
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => notify(''), 5000); return () => clearTimeout(timer); }, [notice]);
   useEffect(() => () => player.destroy(), [player]);
-  return <AppContext.Provider value={{ library, update, player, notice, notify, storageWarning,
+  return <AppContext.Provider value={{ library, update, player:connection.player, localPlayer:player, connection, notice, notify, storageWarning,
     like: track => update(old => ({ ...old, liked: old.liked.some(t => t.videoId === track.videoId) ? old.liked.filter(t => t.videoId !== track.videoId) : [track, ...old.liked], hidden: old.hidden.filter(id => id !== track.videoId) })),
     hide: track => { update(old => ({ ...old, hidden: [...new Set([...old.hidden, track.videoId])], liked: old.liked.filter(t => t.videoId !== track.videoId) })); notify('Hidden from recommendations. You can undo this in Settings.'); },
     recover: async next => { recordLibrary(next); await saveLibrary(next); writable.current = true; setStorageWarning(''); latest.current = next; setLibrary(next); },

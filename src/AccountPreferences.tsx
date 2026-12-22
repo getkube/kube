@@ -1,7 +1,7 @@
 import { Select } from './Select';
 import {useApp} from './context';
 export function AccountPreferences({openSettings}:{openSettings:()=>void}) {
-  const {library,update,player}=useApp();const settings=library.settings;
+  const {library,update,localPlayer:player}=useApp();const settings=library.settings;
   return <section className="account-preferences settings-card"><h2>Account settings</h2><p>Your library and taste exclusions sync when signed in. Playback preferences below apply to this device.</p>
     <label className="toggle-row"><span><strong>Save listening history</strong><small>Use eligible listening to personalize recommendations.</small></span><input type="checkbox" checked={settings.rememberHistory} onChange={event=>update(old=>({...old,settings:{...old.settings,rememberHistory:event.target.checked}}))}/></label>
     <label className="toggle-row"><span><strong>Autoplay related music</strong><small>Continue listening when your queue ends.</small></span><input type="checkbox" checked={settings.autoplay} onChange={event=>update(old=>({...old,settings:{...old.settings,autoplay:event.target.checked}}))}/></label>

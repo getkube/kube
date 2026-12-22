@@ -112,8 +112,26 @@ Settings or host your own Invidious instance.
 Likes, playlists, artist follows, hidden tracks, preferences, and listening history
 are stored using Capacitor Preferences (localStorage on web/desktop). Backups have
 a versioned, validated JSON format. Android exports through the system file picker.
-Unreadable storage is not automatically overwritten. Account sync is optional;
-telemetry, or offline audio download. Instance operators still observe requests.
+Unreadable storage is not automatically overwritten. Account sync is optional.
+Instance operators still observe requests.
+
+## Downloads and connected playback
+
+Download individual songs from their menus or choose Download playlist. Kube
+prefers saved audio during normal playback and includes title and artist matches
+in search even offline. Downloads stay on the device across sign-outs. Android
+stores audio in private files. Web and desktop use IndexedDB, subject to available
+space and eviction. Backups omit audio. Save to files exports the original audio
+format using the system picker or the browser's download settings. Downloads
+require an accessible audio response from the selected instance, up to 150 MiB.
+
+Apply cloudflare/migrations/0003_playback.sql to the account database before
+deploying the updated Worker. Signed-in devices use /api/playback to exchange
+queue metadata, playback state and controls. Audio remains on the playing device.
+The host must stay running and connected. Its lease expires after 20 seconds
+without updates. Active players poll roughly every 1.2 seconds. Queue sharing
+supports up to 2,000 songs within the API request size limit. Disconnect disables
+sharing on this device until it is enabled again in Settings.
 
 Recommendations combine music trending results, related videos from up to three
 listening/liked seeds, and uploads from up to two followed channels. Ranking uses
@@ -162,5 +180,5 @@ The landing page is hosted by the kube-website Pages project at https://getkube.
 ## Account service and sync
 Cloudflare D1 binding DB stores accounts, salted PBKDF2 password hashes, hashed 30-day sessions and versioned library records. Apply cloudflare/migrations with cf d1 migrations apply before deploying to a new database. The production database is configured in cloudflare.config.ts.
 The web uses secure HTTP-only cookies. Native clients use an opaque bearer session stored in their app preferences. Sign-out revokes that session. Login and sign-up are rate limited by client IP.
-Cloud sync covers liked songs, playlists, playlist tracks, followed artists, hidden tracks and history. It retains tombstones, queues local edits through offline periods and polls for remote changes every 20 seconds while running. Changes to different items merge. For simultaneous edits to the same item, the last write received by the server wins. Volume, queue and connection preferences are device-local.
+Cloud sync covers liked songs, playlists, playlist tracks, followed artists, hidden tracks and history. It retains tombstones, queues local edits through offline periods and polls for remote changes every 20 seconds while running. Changes to different items merge. For simultaneous edits to the same item, the last write received by the server wins. Connection preferences stay local. The active queue and volume are shared while connected playback is enabled.
 An account supports up to 20 MB and 60,000 sync records, including deletion markers. Email verification and email-based password recovery are not configured.

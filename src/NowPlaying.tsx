@@ -1,3 +1,4 @@
+import { DownloadActions } from './Offline';
 import { ArtistLinks } from './ArtistLinks';
 import { DesktopWindow } from './DesktopWindow';
 import { TasteActions } from './TasteActions';
@@ -12,7 +13,7 @@ import { duration, type Track } from './model';
 import './now-playing.css';
 
 export function NowPlaying({close,onAdd,onArtist}:{close:()=>void;onArtist:(track:Track)=>void;onAdd:(track:Track)=>void}) {
-  const {player,library,like,hide} = useApp();
+  const {player,library,like,hide,connection,notice} = useApp();
   const state = useSyncExternalStore(player.subscribe,player.snapshot);
   const track = player.current();
   const [visible,setVisible]=useState(12);
@@ -47,10 +48,10 @@ export function NowPlaying({close,onAdd,onArtist}:{close:()=>void;onArtist:(trac
     {!track ? <Empty title="Nothing playing">Choose a song to start listening.</Empty> : <div className="np-layout">
       <section className="np-main" aria-label="Current track">
         <Cover key={track.videoId} track={track} large square/>
-        <div className="np-track-heading"><div><h1 title={track.title}>{track.title}</h1><ArtistLinks className="playing-artist" track={track} onArtist={artist=>onArtist({...track,...artist})}/></div><IconButton label="Like current track" active={library.liked.some(t=>t.videoId===track.videoId)} onClick={()=>like(track)}><Heart/></IconButton><IconButton label="Dislike current track" onClick={()=>hide(track)}><Ban/></IconButton><div className="menu-wrap"><IconButton label="Now playing options" onClick={()=>setMenu(!menu)}><MoreHorizontal/></IconButton>{menu&&<Modal title="Song options" close={()=>setMenu(false)}><div className="np-song-options" role="menu"><button role="menuitem" onClick={()=>{setMenu(false);onAdd(track);}}>Add to playlist</button><TasteActions track={track} close={()=>setMenu(false)}/></div></Modal>}</div></div>
+        <div className="np-track-heading"><div><h1 title={track.title}>{track.title}</h1><ArtistLinks className="playing-artist" track={track} onArtist={artist=>onArtist({...track,...artist})}/></div><IconButton label="Like current track" active={library.liked.some(t=>t.videoId===track.videoId)} onClick={()=>like(track)}><Heart/></IconButton><IconButton label="Dislike current track" onClick={()=>hide(track)}><Ban/></IconButton><div className="menu-wrap"><IconButton label="Now playing options" onClick={()=>setMenu(!menu)}><MoreHorizontal/></IconButton>{menu&&<Modal title="Song options" close={()=>setMenu(false)}><div className="np-song-options" role="menu"><button role="menuitem" onClick={()=>{setMenu(false);onAdd(track);}}>Add to playlist</button><DownloadActions track={track} close={()=>setMenu(false)}/><TasteActions track={track} close={()=>setMenu(false)}/></div></Modal>}</div></div>
         <div className="np-seek"><input aria-label="Seek current song" style={{'--progress': `${state.duration ? Math.min(100,state.position/state.duration*100) : 0}%`} as CSSProperties} type="range" min="0" max={state.duration||1} step="0.1" value={Math.min(state.position,state.duration||1)} onChange={e=>player.seek(Number(e.target.value))}/><div><span>{duration(state.position)}</span><span>{duration(state.duration)}</span></div></div>
         <div className="np-controls"><IconButton label="Shuffle queue" onClick={()=>player.shuffle()}><Shuffle/></IconButton><IconButton label="Previous song" onClick={()=>void player.previous()}><SkipBack/></IconButton><IconButton className="np-play" label={state.loading?'Pause buffering':state.playing?'Pause song':'Play song'} onClick={()=>player.toggle()}>{state.loading?<span className="spinner"/>:state.playing?<Pause fill="currentColor"/>:<Play fill="currentColor"/>}</IconButton><IconButton label="Next song" onClick={()=>void player.next()}><SkipForward/></IconButton><IconButton label={`Repeat ${state.repeat}`} active={state.repeat!=='off'} onClick={()=>player.repeat()}><Repeat/></IconButton></div>
-        <p className="np-status" role="status">{state.error || (state.loading ? `Buffering ${Math.min(state.buffered,state.bufferTarget).toFixed(1)} / ${state.bufferTarget}s` : state.qualityLabel)}</p>
+        <p className="np-status" role="status">{connection.device && 'On '+connection.device+' · '}{notice || state.error || (state.loading ? `Buffering ${Math.min(state.buffered,state.bufferTarget).toFixed(1)} / ${state.bufferTarget}s` : state.qualityLabel)}</p>
         {state.error && <button onClick={()=>void player.resume()}>Retry playback</button>}
         <button className="np-divider" aria-label="Show queue, lyrics and related music"
           aria-controls="np-content" onClick={()=>{

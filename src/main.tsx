@@ -14,6 +14,11 @@ import './dropdowns.css';
 import './safe-area.css';
 import './material.css';
 import './responsive-player.css';
+import './offline.css';
+
+if (import.meta.env.PROD && location.origin==='https://kube.jamesd.uk' && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('/offline-worker.js').catch(()=>{});
+}
 class Boundary extends React.Component<{ children: React.ReactNode }, { error: boolean }> {
   state = { error: false };
   static getDerivedStateFromError() { return { error: true }; }

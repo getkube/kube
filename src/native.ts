@@ -9,4 +9,8 @@ export const NativePlayer = registerPlugin<{
   volume(options: { value: number }): Promise<void>;
   status(): Promise<NativeStatus>;
   exportBackup(options: { content: string }): Promise<void>;
+  hasDownload(options:{id:string}):Promise<{exists:boolean}>;
+  deleteDownload(options:{id:string}):Promise<void>;
+  downloadAudio(options:{url:string;id:string;temporary:boolean}):Promise<{size:number}>;
+  exportAudio(options:{id:string;name:string;type:string;temporary:boolean}):Promise<void>;
 }>('KubePlayer');

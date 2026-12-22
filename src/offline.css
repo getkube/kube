@@ -1,0 +1,24 @@
+.device-status,.downloads-status,.download-notice {
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  padding:12px 18px; border:0; border-radius:18px;
+  background:var(--tonal); color:var(--ink); font-size:14px; margin-bottom:16px;
+}
+.device-status span,.downloads-status span {min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.device-status button,.downloads-status button {background:var(--paper);border:0;min-height:36px;padding:6px 14px}
+.device-status input[type=range] {width:min(120px,23vw)}
+.downloads-status {background:var(--layer);align-items:stretch;flex-direction:column}
+.downloads-status>div {display:flex;gap:10px;align-items:center}
+.downloads-status progress {accent-color:var(--primary);width:min(24vw,180px)}
+.downloads-status p {margin:0;color:var(--secondary)}
+.export-name {overflow-wrap:anywhere}
+.track-row .duration svg {vertical-align:middle;color:var(--primary)}
+.track-menu,.player-menu {max-height: min(420px,65dvh); overflow-y:auto}
+.track-menu::-webkit-scrollbar-track,.player-menu::-webkit-scrollbar-track {margin-block:24px}
+.np-song-options button,.player-menu button {gap:8px}
+main[data-view=liked] .collection-play {margin-left:8px}
+@media (max-width:560px) {
+  .device-status,.downloads-status {font-size:12px;padding:10px;gap:6px}
+  .collection-heading {flex-wrap:wrap;gap:12px}
+  .collection-heading .button-row {flex-wrap:wrap}
+  main[data-view=liked] .collection-play {margin-left:0}
+}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { playback } from './playback';
 import type { D1Database } from "@cloudflare/workers-types";
 import type { InferEnv } from "cf/config";
 import type config from "../cloudflare.config";
@@ -246,6 +247,9 @@ export async function accounts(request: Request, env: AccountEnv) {
     if (!user)
       throw new HttpError("Your session expired. Please sign in again.", 401);
     if (path === "/api/me" && request.method === "GET") return reply({ user });
+    if (path === '/api/playback' && ['GET','POST'].includes(request.method)) {
+      return await playback(db,user.id,new URL(request.url),request.method==='POST'?await json(request):undefined,reply);
+    }
     if (path === "/api/logout" && request.method === "POST") {
       await db
         .prepare("DELETE FROM sessions WHERE digest=?")

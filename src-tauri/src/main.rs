@@ -44,6 +44,56 @@ async fn catalog_request(client: State<'_, Client>, path: String, body: String) 
     String::from_utf8(data).map_err(|_| "Invalid catalog response".into())
 }
 
+const AUDIO_LIMIT: usize = 150 * 1024 * 1024;
+
+#[tauri::command]
+async fn download_audio(client: State<'_, Client>, input: String) -> Result<tauri::ipc::Response, String> {
+    let url = Url::parse(&input).map_err(|_| "Invalid audio URL")?;
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some()
+        || !matches!(url.path(), "/videoplayback" | "/latest_version") {
+        return Err("Invalid stream location".into());
+    }
+    let mut response = client.get(url.clone()).timeout(Duration::from_secs(120)).send().await.map_err(|_| "Audio unavailable")?;
+    if response.status().is_redirection() {
+        let target = response.headers().get("location").and_then(|v| v.to_str().ok())
+            .and_then(|s| url.join(s).ok()).ok_or("Invalid stream redirect")?;
+        if target.origin() != url.origin() || target.path() != "/videoplayback"
+            || !target.username().is_empty() || target.password().is_some() {
+            return Err("Unexpected stream redirect".into());
+        }
+        response = client.get(target).timeout(Duration::from_secs(120)).send().await.map_err(|_| "Audio unavailable")?;
+    }
+    let mime = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("");
+    if response.status().as_u16() != 200 || !(mime.starts_with("audio/") || mime.starts_with("application/octet-stream")) {
+        return Err("No downloadable audio".into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "Incomplete audio")? {
+        if bytes.len() + chunk.len() > AUDIO_LIMIT { return Err("Track exceeds 150 MB".into()); }
+        bytes.extend_from_slice(&chunk);
+    }
+    if bytes.is_empty() {return Err("Empty track".into());}
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+async fn export_audio(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let raw = request.headers().get("x-kube-name").and_then(|v| v.to_str().ok()).ok_or("Missing name")?;
+    let name = percent_encoding::percent_decode_str(raw).decode_utf8().map_err(|_| "Invalid name")?;
+    let ext = name.rsplit('.').next().unwrap_or("");
+    if name.contains('/') || name.contains('\\') || !matches!(ext,"m4a"|"webm"|"ogg"|"mp3"|"wav"|"aac"|"flac"){
+        return Err("Invalid audio file name".into());
+    }
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(data) if !data.is_empty() && data.len() <= AUDIO_LIMIT => data.clone(),
+        _ => return Err("Invalid audio data".into())
+    };
+    if let Some(path) = rfd::AsyncFileDialog::new().set_file_name(name.to_string()).add_filter("Audio", &[ext]).save_file().await {
+        path.write(&bytes).await.map_err(|_| "Could not write audio file")?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn release_notes(app: tauri::AppHandle) -> Result<(), String> {
     app.opener().open_url("https://github.com/getkube/kube/releases", None::<&str>).map_err(|e| e.to_string())
@@ -55,6 +105,6 @@ fn main() {
     tauri::Builder::default().manage(client)
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init()).plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![request_json, catalog_request, release_notes])
+        .invoke_handler(tauri::generate_handler![request_json, catalog_request, download_audio, export_audio, release_notes])
         .run(tauri::generate_context!()).expect("Kube desktop");
 }

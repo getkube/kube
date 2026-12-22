@@ -2,10 +2,13 @@ import { audioFormats, formatLabel, prepareAudio, type AudioFormat } from './aud
 import { Capacitor } from '@capacitor/core';
 import { Invidious } from './api';
 import { NativePlayer } from './native';
+import { downloads, offlineAudio } from './downloads';
 import { rankRecommendations } from './recommendations';
 import { type Library, type Listen, type Track, uniqueTracks, learnsFrom } from './model';
 
 export type PlayerState = {
+  volume?:number;
+  audioQuality?:Library['settings']['audioQuality'];
   buffered: number; bufferTarget: number; qualityLabel: string;
   queue: Track[]; index: number; playing: boolean; loading: boolean;
   position: number; duration: number; error: string; repeat: 'off' | 'all' | 'one';
@@ -26,6 +29,11 @@ export class Player {
   private sessionTrack?: Track;
   private sourceIndex = 0;
   private sources: string[] = [];
+  private localUrl?:string;
+  private clearLocal(){
+    if(this.localUrl?.startsWith('blob:'))URL.revokeObjectURL(this.localUrl);
+    this.localUrl=undefined;
+  }
   private formats: AudioFormat[] = [];
   private buffering?: AbortController;
   private startupReady = false;
@@ -42,6 +50,7 @@ export class Player {
   private nativePreparing = false;
   private metadataSeek?: () => void;
   private nativeTimer?: ReturnType<typeof setInterval>;
+  private unsubscribeDownloads?:()=>void;
   private handlingEnd = false;
   constructor(private library: () => Library, private record: (listen: Listen) => void) {
     this.audio.preload = 'auto';
@@ -55,7 +64,17 @@ export class Player {
       // same error here too would skip a source or race the next track.
       if (!this.starting && !this.priming && this.audio.error) void this.fallback();
     });
-    if (this.native) this.nativeTimer = setInterval(() => { void this.poll(); }, 1000);
+    if (this.native) {
+      this.nativeTimer = setInterval(() => { void this.poll(); }, 1000);
+      let saved=downloads.snapshot().items;
+      this.unsubscribeDownloads=downloads.subscribe(()=>{
+        const next=downloads.snapshot().items;
+        if(saved===next)return;
+        const changed=this.state.queue.slice(this.state.index+1).some(t=>saved.has(t.videoId)!==next.has(t.videoId));
+        saved=next;
+        if(changed&&!this.nativePreparing)void this.syncNativeQueue().catch(()=>{});
+      });
+    }
     if ('mediaSession' in navigator && !this.native) {
       navigator.mediaSession.setActionHandler('play', () => { void this.resume(); });
       navigator.mediaSession.setActionHandler('pause', () => this.pause());
@@ -131,6 +150,7 @@ export class Player {
     this.controller?.abort(); this.controller = new AbortController();
     this.sources = []; this.sourceIndex = 0; this.starting = false;
     this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load();
+    this.clearLocal();
     if (this.native) await NativePlayer.stop().catch(() => {});
     if (generation !== this.generation) return;
     if (!keepSession) { this.listened = 0; this.savedAt = 0; this.started = Date.now(); }
@@ -138,6 +158,18 @@ export class Player {
     this.sessionTrack = track;
     this.update({ position: resumeAt, duration: track.lengthSeconds, buffered: 0, bufferTarget: Math.min(10, track.lengthSeconds || 10), loading: true, playing: false, error: '' });
     try {
+      if ('mediaSession' in navigator && !this.native) navigator.mediaSession.metadata = new MediaMetadata({ title: track.title, artist: track.author, album: 'Kube' });
+      const offline=await offlineAudio(track.videoId).catch(()=>undefined);
+      if(generation!==this.generation){
+        if(offline?.startsWith('blob:'))URL.revokeObjectURL(offline);
+        return;
+      }
+      if(offline){
+        this.localUrl=offline;
+        this.sources=[offline];this.formats=[];
+        await this.trySources(generation,0);
+        return;
+      }
       const api = new Invidious(this.library().settings);
       const detail = await api.video(track.videoId, this.controller.signal, track, keepSession);
       if (generation !== this.generation) return;
@@ -154,7 +186,6 @@ export class Player {
       this.formats = [...candidates.values()];
       this.update({ duration: detail.track.lengthSeconds || track.lengthSeconds, bufferTarget: Math.min(10, detail.track.lengthSeconds || 10) });
       if (!this.sources.length) throw new Error('This track has no supported audio stream. It may be restricted or unavailable.');
-      if ('mediaSession' in navigator && !this.native) navigator.mediaSession.metadata = new MediaMetadata({ title: track.title, artist: track.author, album: 'Kube' });
       await this.trySources(generation, 0);
       if (generation === this.generation) this.prefetchNext();
     } catch (e) {
@@ -165,7 +196,7 @@ export class Player {
     const track = this.current(); if (!track || generation !== this.generation) return;
     this.buffering?.abort();
     this.startupReady = false;
-    this.update({ qualityLabel: formatLabel(this.formats[this.sourceIndex]), loading: this.playIntent, buffered: 0 });
+    this.update({ qualityLabel: this.localUrl?'Downloaded':formatLabel(this.formats[this.sourceIndex]), loading: this.playIntent, buffered: 0 });
     if (this.native) {
       this.nativePreparing = true;
       await NativePlayer.play({ url: this.sources[this.sourceIndex], title: track.title, artist: track.author, id: track.videoId, position: this.startPosition, paused: !this.playIntent, volume: this.library().settings.volume });
@@ -179,6 +210,7 @@ export class Player {
       this.metadataSeek = seekStart;
       this.audio.addEventListener('loadedmetadata', seekStart, { once: true });
       this.audio.src = this.sources[this.sourceIndex];
+      if(this.localUrl)this.startupReady=true;
       this.audio.volume = this.library().settings.volume;
       this.audio.load();
       await this.playBuffered(generation);
@@ -186,7 +218,7 @@ export class Player {
   }
   private prefetchNext() {
     const next = this.state.queue[this.state.index + 1];
-    if (!next || !next.musicVerified) return;
+    if (!next || !next.musicVerified || downloads.snapshot().items.has(next.videoId)) return;
     this.prefetch?.abort(); this.prefetch = new AbortController();
     // Metadata only: no speculative audio downloads or additional catalog searches.
     void new Invidious(this.library().settings).video(next.videoId, this.prefetch.signal, next).catch(() => {});
@@ -277,7 +309,7 @@ export class Player {
   private async syncNativeQueue() {
     if (!this.native || !this.current()) return;
     const api = new Invidious(this.library().settings);
-    await NativePlayer.upcoming({ tracks: this.state.queue.slice(this.state.index + 1).filter(track => track.musicVerified).map(track => ({ id: track.videoId, title: track.title, artist: track.author, url: api.stream(track.videoId, this.formats[this.sourceIndex]?.itag || (this.library().settings.audioQuality === 'high' ? '251' : this.library().settings.audioQuality === 'low' ? '249' : '140')) })) });
+    await NativePlayer.upcoming({ tracks: this.state.queue.slice(this.state.index + 1).filter(track => track.musicVerified).map(track => ({ id: track.videoId, title: track.title, artist: track.author, url: downloads.snapshot().items.has(track.videoId) ? "offline:"+track.videoId : api.stream(track.videoId, this.formats[this.sourceIndex]?.itag || (this.library().settings.audioQuality === 'high' ? '251' : this.library().settings.audioQuality === 'low' ? '249' : '140')) })) });
     await NativePlayer.repeat({ mode: this.state.repeat });
   }
   enqueue(track: Track) { this.update({ queue: [...this.state.queue, track] }); void this.syncNativeQueue().catch(() => this.failPlayback()); }
@@ -334,9 +366,10 @@ export class Player {
     this.prefetch?.abort();
     this.flush(); ++this.generation; this.nativePreparing = false; this.playIntent = false; this.buffering?.abort(); this.controller?.abort(); this.sources = [];
     this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load();
+    this.clearLocal();
     if (this.native) void NativePlayer.stop().catch(() => {});
     this.sessionTrack = undefined; this.listened = 0;
     this.update({ playing: false, loading: false, position: 0, error: '', index: -1, queue: [] });
   }
-  destroy() { this.stop(); clearInterval(this.nativeTimer); this.listeners.clear(); }
+  destroy() { this.unsubscribeDownloads?.(); this.stop(); clearInterval(this.nativeTimer); this.listeners.clear(); }
 }
