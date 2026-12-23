@@ -37,12 +37,6 @@ header.writeUInt16LE(1, 2); header.writeUInt16LE(frames.length, 4);
 let offset = header.length;
 frames.forEach((frame, i) => { const pos = 6 + i * 16; header[pos] = sizes[i] % 256; header[pos + 1] = sizes[i] % 256; header.writeUInt16LE(1, pos + 4); header.writeUInt16LE(32, pos + 6); header.writeUInt32LE(frame.length, pos + 8); header.writeUInt32LE(offset, pos + 12); offset += frame.length; });
 await writeFile('build/icons/icon.ico', Buffer.concat([header, ...frames]));
-const icns = [];
-for (const [type, size] of [['icp4',16],['icp5',32],['icp6',64],['ic07',128],['ic08',256],['ic09',512],['ic10',1024]]) {
-  const data = await png(icon, size), chunk = Buffer.alloc(8); chunk.write(type); chunk.writeUInt32BE(data.length + 8, 4); icns.push(chunk, data);
-}
-const icnsHeader = Buffer.alloc(8); icnsHeader.write('icns'); icnsHeader.writeUInt32BE(8 + icns.reduce((sum, item) => sum + item.length, 0), 4);
-await writeFile('build/icons/icon.icns', Buffer.concat([icnsHeader, ...icns]));
 // Adaptive and themed launchers need only the transparent foreground.
 const res = 'android/app/src/main/res';
 await mkdir(`${res}/drawable-nodpi`, { recursive: true });
@@ -75,5 +69,5 @@ await mkdir('src-tauri/icons', { recursive: true });
 for (const [size, name] of [[32, '32x32'], [128, '128x128'], [256, '128x128@2x']]) {
   await writeFile('src-tauri/icons/' + name + '.png', await png(icon, size));
 }
-for (const name of ['icon.ico', 'icon.icns']) await copyFile('build/icons/' + name, 'src-tauri/icons/' + name);
+await copyFile('build/icons/icon.ico', 'src-tauri/icons/icon.ico');
 console.log('Generated app icons from brand/mark.svg for all app and website branding.');

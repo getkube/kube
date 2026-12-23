@@ -205,3 +205,30 @@ test('queue buffers the next song and reuses the prepared element, and placehold
   await expect(page).toHaveTitle('Kube - [playing Song 2]');
   expect(requests.filter(id=>id==='lmnopqrstuv')).toHaveLength(1);
 });
+
+for(const scenario of ['complete','partial','denied'] as const){
+  test('download after playback with a '+scenario+' response',async({page})=>{
+    await setup(page);
+    await page.route('https://kube.jamesd.uk/api/**',r=>r.fulfill({status:401,json:{}}));
+    await page.goto('/');
+    const nav=page.getByRole('navigation',{name:'Main navigation'});
+    await nav.getByRole('button',{name:'Liked songs',exact:true}).click();
+    await page.getByRole('button',{name:'Play liked songs'}).click();
+    await expect(page).toHaveTitle('Kube - [playing Song 1]');
+    await page.route('https://music.test/videoplayback**',route=>{
+      if(route.request().resourceType()!=='fetch')return route.fallback();
+      const headers={'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'Content-Range'};
+      if(scenario==='denied')return route.fulfill({status:403,headers,body:'Denied'});
+      const body=scenario==='partial'?wav.subarray(0,1024):wav;
+      return route.fulfill({status:206,contentType:'audio/wav',body,headers:{
+        ...headers,'Content-Range':'bytes 0-'+(body.length-1)+'/'+wav.length}});
+    });
+    await page.getByRole('button',{name:'Player options'}).click();
+    await page.getByRole('menuitem',{name:'Download',exact:true}).click();
+    const message=scenario==='denied'?/denied the download.*403/:scenario==='partial'?/Only part of the audio file/:/Downloaded for offline playback/;
+    await expect(page.locator('.toast')).toHaveText(message);
+    await expect(page).toHaveTitle('Kube - [playing Song 1]');
+    await nav.getByRole('button',{name:'Downloads'}).click();
+    await expect(page.locator('.downloads-status')).toContainText(scenario==='complete'?'1 saved':'0 saved');
+  });
+}

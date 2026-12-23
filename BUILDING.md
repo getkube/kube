@@ -12,7 +12,6 @@ choose a run, and download its artifacts when it completes:
 - `kube-web`: static web build.
 - `Kube-v<version>-debug.apk`: installable debug APK.
 - `kube-desktop-windows-latest`: Windows installer.
-- `kube-desktop-macos-latest`: unsigned macOS disk image.
 - `kube-desktop-ubuntu-latest`: Linux AppImage.
 
 Artifacts are retained for 14 days. Android and desktop jobs run only after tests
@@ -75,7 +74,7 @@ by the JavaScript polling loop can undercount while the WebView is suspended.
 
 `npm run icons` derives all application artwork from `brand/mark.svg`. It runs automatically before development and production
 builds. Outputs include the in-app logo, favicon, Apple touch icon, web manifest
-icons, Windows ICO, macOS ICNS, Linux PNG, and Android legacy, round, adaptive,
+icons, Windows ICO, Linux PNG, and Android legacy, round, adaptive,
 and monochrome launcher icons. Android foreground artwork is padded for launcher
 masking.
 
@@ -87,7 +86,7 @@ permanent key, and uploads installers and automatic-update metadata. This replac
 copying the latest development artifacts, which lack the right version and signing.
 
 See [RELEASING.md](RELEASING.md) for one-time signing setup, supported update
-behaviour, the dry-run workflow, and optional Apple/Windows signing credentials.
+behaviour, the dry-run workflow, and optional Windows signing credentials.
 Release CI does not publish anything in dry-run mode.
 
 ## Real API diagnostics
@@ -146,7 +145,7 @@ Invidious is a video API, so channel uploads and related videos can include nonm
   interaction tests passed locally. Platform packaging is verified in GitHub Actions.
 - Real default-instance search and video detail requests succeeded.
 - The audio-byte smoke test failed with HTTP 403 from the instance's proxy.
-- Android and all three desktop packages compiled successfully in the initial GitHub
+- Android and both desktop packages compiled successfully in the initial GitHub
   workflow. The latest platform build results are available on the Actions page.
 - Physical Android playback and desktop installer runtime behaviour remain unverified.
 - The latest dependency installation reported zero known npm vulnerabilities.

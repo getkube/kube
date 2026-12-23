@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import path from 'node:path';
 const source = readFileSync(new URL('../electron/updates.cjs', import.meta.url), 'utf8');
-function setup(platform = 'win32', enabled = true, macSigned = false) {
+function setup(platform = 'win32', enabled = true) {
   const handlers = new Map<string, (...args: any[]) => any>();
   const updater = Object.assign(new EventEmitter(), { autoDownload: false, autoInstallOnAppQuit: false, allowPrerelease: true, allowDowngrade: true, checkForUpdates: vi.fn(async () => {}), quitAndInstall: vi.fn() });
   const send = vi.fn(), openExternal = vi.fn(), schedule = vi.fn(() => ({ unref() {} }));
@@ -12,7 +12,7 @@ function setup(platform = 'win32', enabled = true, macSigned = false) {
   const modules: Record<string, any> = {
     electron: { app: { isPackaged: true, getVersion: () => '0.2.0' }, ipcMain: { handle: (name: string, fn: (...args: any[]) => any) => handlers.set(name, fn) }, shell: { openExternal } },
     'electron-updater': { autoUpdater: updater },
-    'node:fs': { existsSync: () => true, readFileSync: () => JSON.stringify({ enabled, macSigned }) },
+    'node:fs': { existsSync: () => true, readFileSync: () => JSON.stringify({ enabled }) },
     'node:path': path,
   };
   const module = { exports };
@@ -35,8 +35,8 @@ describe('desktop automatic updater', () => {
     expect(app.invoke('kube:update-status').status).toBe('ready');
     app.invoke('kube:update-install'); expect(app.updater.quitAndInstall).toHaveBeenCalledWith(false, true);
   });
-  it('does not falsely enable automatic installation for unsigned macOS or development builds', async () => {
-    for (const app of [setup('darwin', true, false), setup('win32', false)]) {
+  it('does not falsely enable automatic installation for unsupported platforms or development builds', async () => {
+    for (const app of [setup('unsupported'), setup('win32', false)]) {
       expect(app.invoke('kube:update-status').status).toBe('unavailable');
       await app.invoke('kube:update-check'); expect(app.updater.checkForUpdates).not.toHaveBeenCalled();
       expect(app.schedule).not.toHaveBeenCalled();

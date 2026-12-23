@@ -5,13 +5,13 @@
   const android = /Android/i.test(ua);
   const ios = /iPhone|iPad|iPod/i.test(ua) || (platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const os = android ? 'Android' : ios ? 'iOS' : /Win/i.test(platform) ? 'Windows' :
-    /Mac/i.test(platform) ? 'macOS' : /Linux/i.test(platform) ? 'Linux' : '';
+    /Linux/i.test(platform) ? 'Linux' : '';
   const buttons = document.querySelectorAll('.install-button');
   buttons.forEach(button => {
-    button.textContent = os && !ios ? 'Install for ' + os : 'Install Kube';
-    button.href = releases;
+    button.textContent = os && !ios ? 'Install for ' + os : 'Open web player';
+    button.href = os && !ios ? releases : 'https://kube.jamesd.uk/';
   });
-  // iOS currently uses the web app. Its install instructions are provided by the browser.
+  // Platforms without a native package use the web player.
   if (ios || !os) return;
   fetch('https://api.github.com/repos/getkube/kube/releases/latest', {
     headers: { Accept: 'application/vnd.github+json' }, credentials: 'omit',
@@ -20,7 +20,7 @@
     if (!response.ok) throw new Error('Release lookup unavailable');
     return response.json();
   }).then(release => {
-    const suffix = { Android: '.apk', Windows: '.exe', macOS: '.dmg', Linux: '.AppImage' }[os];
+    const suffix = { Android: '.apk', Windows: '.exe', Linux: '.AppImage' }[os];
     const asset = release.assets?.find(file => file.name.endsWith(suffix) &&
       (os === 'Android' || file.name.startsWith('Kube-v')));
     if (!asset) return;

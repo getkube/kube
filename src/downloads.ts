@@ -74,26 +74,47 @@ export function fileName(track:Track,type:string){
   const name=(track.author+' - '+track.title).replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').trim().slice(0,100);
   return (name||track.videoId)+'.'+formats[type];
 }
+// Only display known failure categories. Native errors may contain signed URLs.
+export function downloadFailure(error:unknown){
+  const code=error instanceof Error?error.message:String(error);
+  const status=/^Download HTTP (\d{3})$/.exec(code)?.[1];
+  if(status==='429')return 'The server is limiting downloads. Try again later.';
+  if(status==='401'||status==='403')return 'The server denied the download (HTTP '+status+'). Playback may still work.';
+  if(status)return 'The download server returned HTTP '+status+'.';
+  if(code==='Incomplete audio'||code==='Empty track')return 'Only part of the audio file arrived. Nothing was saved.';
+  if(code==='Not audio')return 'The server returned a different file instead of audio.';
+  if(code==='Track exceeds 150 MB')return 'This track exceeds the 150 MB download limit.';
+  if(code==='Unexpected stream redirect'||code==='Invalid stream redirect')return 'The download redirected outside the allowed audio location.';
+  if(error instanceof DOMException&&error.name==='TimeoutError')return 'The audio download timed out.';
+  return 'The download could not connect to the audio server. Playback may still work.';
+}
+
 async function fetchAudio(url:string, type:string,signal:AbortSignal){
   if(isTauri()){
     const bytes=await invoke<ArrayBuffer>('download_audio',{input:url});
     return new Blob([bytes],{type});
   }
   const response=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'});
-  const mime=response.headers.get('content-type')?.split(';')[0];
-  const size=Number(response.headers.get('content-length'));
-  if(response.status!==200||!response.body||size>limit||!(mime?.startsWith('audio/')||mime==='application/octet-stream'))
-    throw Error('This source does not offer a complete audio download.');
+  const mime=response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  let size=Number(response.headers.get('content-length'));
+  if(response.status===206){
+    const range=/^bytes 0-(\d+)\/(\d+)$/.exec(response.headers.get('content-range')??'');
+    if(!range||Number(range[1])+1!==Number(range[2]))throw Error('Incomplete audio');
+    size=Number(range[2]);
+  }else if(response.status!==200)throw Error('Download HTTP '+response.status);
+  if(!response.body)throw Error('Empty track');
+  if(size>limit)throw Error('Track exceeds 150 MB');
+  if(!(mime?.startsWith('audio/')||mime==='application/octet-stream'))throw Error('Not audio');
   const reader=response.body.getReader(),parts:BlobPart[]=[];
   let length=0;
   while(true){
     const {done,value}=await reader.read();
     if(done)break;
     length+=value.length;
-    if(length>limit){await reader.cancel();throw Error('This track exceeds 150 MB.')}
+    if(length>limit){await reader.cancel();throw Error('Track exceeds 150 MB')}
     parts.push(value);
   }
-  if(!length||size&&length!==size)throw Error('Incomplete download.');
+  if(!length||size&&length!==size)throw Error('Incomplete audio');
   return new Blob(parts,{type});
 }
 async function acquire(track:Track,settings:Settings,signal:AbortSignal,temporary=false){
@@ -102,6 +123,7 @@ async function acquire(track:Track,settings:Settings,signal:AbortSignal,temporar
   const audio=new Audio();
   const options=audioFormats(detail.formats,settings.audioQuality,t=>native()||!!audio.canPlayType(t));
   const attempted=new Set<string>();
+  let failure:string|undefined;
   for(const f of options.slice(0,4)){
     const type=f.type.split(';')[0].trim().toLowerCase();
     if(!formats[type])continue;
@@ -117,10 +139,14 @@ async function acquire(track:Track,settings:Settings,signal:AbortSignal,temporar
         }
         const blob=await fetchAudio(url,type,AbortSignal.any([signal,AbortSignal.timeout(120000)]));
         return {size:blob.size,type,audio:blob};
-      }catch{signal.throwIfAborted()}
+      }catch(error){
+        signal.throwIfAborted();
+        // Preserve the original failure if the fallback resolver also fails.
+        failure??=native()?'Android could not save this track. Check available storage and your connection.':downloadFailure(error);
+      }
     }
   }
-  throw Error('No downloadable audio from this instance. Try another track or instance.');
+  throw Error(failure??'This track has no supported audio format for offline playback.');
 }
 
 let batch:AbortController|undefined;

@@ -8,5 +8,5 @@ await writeFile('package.json', JSON.stringify(pkg, null, 2) + '\n');
 const lock = JSON.parse(await readFile('package-lock.json', 'utf8'));
 lock.version = version; lock.packages[''].version = version;
 await writeFile('package-lock.json', JSON.stringify(lock, null, 2) + '\n');
-await writeFile('electron/release-config.json', JSON.stringify({ enabled: true, macSigned: process.platform === 'darwin' && Boolean(process.env.CSC_LINK) }));
+await writeFile('electron/release-config.json', JSON.stringify({ enabled: true }));
 console.log(`Release version: ${version}; Android version code: ${versionCode}`);

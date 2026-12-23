@@ -104,14 +104,6 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },
-    "mac": {
-      "target": [
-        "dmg",
-        "zip"
-      ],
-      "icon": "build/icons/icon.icns",
-      "category": "public.app-category.music"
-    },
     "linux": {
       "target": [
         "AppImage"

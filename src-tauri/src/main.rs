@@ -46,6 +46,18 @@ async fn catalog_request(client: State<'_, Client>, path: String, body: String) 
 
 const AUDIO_LIMIT: usize = 150 * 1024 * 1024;
 
+// A 206 response is usable only when it already contains the entire file.
+// Never store a playback fragment as an offline track.
+fn full_range_size(header: &str) -> Option<usize> {
+    let (last, total) = header.trim().strip_prefix("bytes 0-")?.split_once('/')?;
+    let total = total.parse::<usize>().ok()?;
+    if total > 0 && last.parse::<usize>().ok()?.checked_add(1)? == total {
+        Some(total)
+    } else {
+        None
+    }
+}
+
 #[tauri::command]
 async fn download_audio(client: State<'_, Client>, input: String) -> Result<tauri::ipc::Response, String> {
     let url = Url::parse(&input).map_err(|_| "Invalid audio URL")?;
@@ -63,9 +75,22 @@ async fn download_audio(client: State<'_, Client>, input: String) -> Result<taur
         }
         response = client.get(target).timeout(Duration::from_secs(120)).send().await.map_err(|_| "Audio unavailable")?;
     }
-    let mime = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("");
-    if response.status().as_u16() != 200 || !(mime.starts_with("audio/") || mime.starts_with("application/octet-stream")) {
-        return Err("No downloadable audio".into());
+    let expected = match response.status().as_u16() {
+        200 => response.content_length(),
+        206 => {
+            let size = response.headers().get("content-range").and_then(|v| v.to_str().ok())
+                .and_then(full_range_size).ok_or("Incomplete audio")?;
+            Some(size as u64)
+        }
+        code => return Err(format!("Download HTTP {}", code)),
+    };
+    if expected.is_some_and(|size| size > AUDIO_LIMIT as u64) {
+        return Err("Track exceeds 150 MB".into());
+    }
+    let mime = response.headers().get("content-type").and_then(|v| v.to_str().ok())
+        .unwrap_or("").split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    if !(mime.starts_with("audio/") || mime == "application/octet-stream") {
+        return Err("Not audio".into());
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| "Incomplete audio")? {
@@ -73,7 +98,18 @@ async fn download_audio(client: State<'_, Client>, input: String) -> Result<taur
         bytes.extend_from_slice(&chunk);
     }
     if bytes.is_empty() {return Err("Empty track".into());}
+    if expected.is_some_and(|size| size != bytes.len() as u64) {
+        return Err("Incomplete audio".into());
+    }
     Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[test]
+fn accepts_only_complete_content_ranges() {
+    assert_eq!(full_range_size("bytes 0-99/100"), Some(100));
+    for header in ["bytes 0-98/100", "bytes 1-99/100", "bytes 0-99/*", "bytes 0-0/0", ""] {
+        assert_eq!(full_range_size(header), None);
+    }
 }
 
 #[tauri::command]

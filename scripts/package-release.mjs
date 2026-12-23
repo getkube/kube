@@ -14,22 +14,22 @@ const apk = all.filter(f => f.endsWith('.apk') && f.includes('kube-android-relea
 if (apk.length !== 1) throw new Error('Expected exactly one signed release APK');
 const apkName = 'Kube-v' + version + '.apk';
 await copyFile(apk[0], path.join('release-assets', apkName));
-for (const file of all.filter(f => /\.(exe|dmg|AppImage|zip|blockmap|aab|sig|tar\.gz)$/.test(f) || /latest[^/\\]*\.yml$/.test(f))) {
+for (const file of all.filter(f => /\.(exe|AppImage|blockmap|aab|exe\.sig|AppImage\.sig)$/.test(f) || /latest(?:-linux)?\.yml$/.test(f))) {
   const destination = path.join('release-assets', path.basename(file));
   if ((await readdir('release-assets')).includes(path.basename(file))) throw new Error(`Duplicate release filename: ${path.basename(file)}`);
   await copyFile(file, destination);
 }
-for (const extension of ['.exe','.dmg','.AppImage','.zip','.aab']) if (!(await readdir('release-assets')).some(f => f.endsWith(extension))) throw new Error(`Missing release format ${extension}`);
-for (const file of ['latest.yml','latest-linux.yml','latest-mac.yml']) if (!(await readdir('release-assets')).includes(file)) throw new Error(`Missing update feed ${file}`);
+for (const extension of ['.exe','.AppImage','.aab']) if (!(await readdir('release-assets')).some(f => f.endsWith(extension))) throw new Error(`Missing release format ${extension}`);
+for (const file of ['latest.yml','latest-linux.yml']) if (!(await readdir('release-assets')).includes(file)) throw new Error(`Missing update feed ${file}`);
 const webName = 'Kube-v' + version + '.html';
 await copyFile(path.join('build-artifacts/kube-web', webName), path.join('release-assets', webName));
 await copyFile('scripts/web-server.mjs', path.join('release-assets', 'Kube-Web-Server-v' + version + '.mjs'));
 const hash = data => createHash('sha256').update(data).digest('hex');
-await writeFile('release-assets/android-update.json', JSON.stringify({ version, versionCode, url: `https://github.com/kebab-software/kube/releases/download/${encodeURIComponent(tag)}/${apkName}`, sha256: hash(await readFile(apk[0])) }, null, 2));
-await writeFile('release-assets/build-info.json', JSON.stringify({ version, tag, commit: process.env.GITHUB_SHA, run: `https://github.com/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`, android: 'Persistent release signing key', macAutomaticUpdates: 'Requires Developer ID signing credentials' }, null, 2));
+await writeFile('release-assets/android-update.json', JSON.stringify({ version, versionCode, url: `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${apkName}`, sha256: hash(await readFile(apk[0])) }, null, 2));
+await writeFile('release-assets/build-info.json', JSON.stringify({ version, tag, commit: process.env.GITHUB_SHA, run: `https://github.com/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`, android: 'Persistent release signing key' }, null, 2));
 const platforms = {};
 for (const file of await readdir('release-assets')) {
-  const signature = file.match(/^Kube-v[\d.]+-(windows|darwin|linux)-(x86_64|aarch64)\.(?:exe|app\.tar\.gz|AppImage)\.sig$/);
+  const signature = file.match(/^Kube-v[\d.]+-(windows|linux)-(x86_64|aarch64)\.(?:exe|AppImage)\.sig$/);
   if (!signature) continue;
   const binary = file.slice(0, -4);
   platforms[signature[1] + '-' + signature[2]] = {
@@ -37,7 +37,9 @@ for (const file of await readdir('release-assets')) {
     url: 'https://github.com/' + repo + '/releases/download/' + encodeURIComponent(tag) + '/' + binary,
   };
 }
-if (Object.keys(platforms).length !== 3) throw new Error('Expected three signed Tauri desktop packages');
+for (const target of ['windows-x86_64','linux-x86_64']) {
+  if (!platforms[target]?.signature) throw new Error('Missing signed desktop package for ' + target);
+}
 await writeFile('release-assets/tauri-update.json', JSON.stringify({ version, platforms }, null, 2));
 const sums = [];
 for (const file of (await readdir('release-assets')).sort()) sums.push(`${hash(await readFile(path.join('release-assets', file)))}  ${file}`);

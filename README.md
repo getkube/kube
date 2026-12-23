@@ -16,7 +16,7 @@
 <!-- Body -->
 **Kube** is a lightweight, **open-source YouTube Music client** powered by the privacy-focused **Invidious API**. Enjoy your favourite music tracking without the heavy trackers, advertisements, or resource-heavy official apps.
 
-The React application builds for web, Android, Windows, macOS, and Linux.
+The React application builds for web, Android, Windows, and Linux.
 
 - [Build and development instructions](BUILDING.md)
 - [Release workflow and automatic updates](RELEASING.md)
@@ -26,7 +26,7 @@ The React application builds for web, Android, Windows, macOS, and Linux.
 - [Development builds](https://github.com/getkube/kube/actions/workflows/build.yml)
 
 Release builds include update checking and downloads. Android installation requires
-system confirmation; macOS automatic installation requires Apple signing credentials.
+system confirmation.
 
 Accounts are optional. Sign up to sync your library across devices, or keep using
 Kube locally as a guest. Account passwords currently have no email recovery flow.
@@ -37,7 +37,7 @@ stream supplied by your Invidious instance), Normal, or Low. The setting is save
 on this device. Public streams may offer lower bitrates than YouTube Music Premium.
 Playback buffers ten seconds before starting, or the full duration of a shorter
 track, then keeps loading ahead. Web and desktop preloading follows the browser
-engine's buffering policy; Android can buffer up to five minutes ahead.
+engine's buffering policy; Android can buffer up to 30 seconds of the current song and preload the next one.
 
 ## Screenshots
 
