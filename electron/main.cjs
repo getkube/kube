@@ -5,7 +5,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'kube', privileges: { standard: 
 app.setAppUserModelId('app.kube.music');
 let window;
 function createWindow() {
-  window = new BrowserWindow({ width: 1440, height: 940, minWidth: 320, minHeight: 112, title: 'Kube', icon: path.join(__dirname, '../dist/icon-512.png'), backgroundColor: '#101113', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true } });
+  window = new BrowserWindow({ width: 1440, height: 940, minWidth: 408, minHeight: 112, title: 'Kube', icon: path.join(__dirname, '../dist/icon-512.png'), backgroundColor: '#101113', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true } });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', e => e.preventDefault());
   window.loadURL('kube://app/index.html');
@@ -21,6 +21,20 @@ app.whenReady().then(() => {
   });
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+  let mini;
+  ipcMain.handle('kube:mini',event=>{
+    if(event.sender!==window.webContents || event.senderFrame?.url!=='kube://app/index.html')throw new Error('Untrusted request');
+    if(mini&&!mini.isDestroyed()){mini.show();mini.focus();return;}
+    mini=new BrowserWindow({width:420,height:190,minWidth:184,minHeight:104,alwaysOnTop:true,resizable:true,
+      autoHideMenuBar:true,backgroundColor:'#19191b',webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+    const child=mini;
+    const close=()=>{if(!child.isDestroyed())child.destroy()};
+    window.once('closed',close);
+    child.once('closed',()=>window.removeListener('closed',close));
+    child.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+    child.webContents.on('will-navigate',e=>e.preventDefault());
+    return child.loadURL('kube://app/index.html#mini');
+  });
   ipcMain.handle('kube:always-on-top', (event, enabled) => {
     if (event.sender !== window.webContents || event.senderFrame?.url !== 'kube://app/index.html') throw new Error('Untrusted request');
     if (enabled !== undefined) {

@@ -46,6 +46,15 @@ async function client(settings: Settings, signal?: AbortSignal) {
 function text(value: unknown) {
   return typeof value === 'string' ? value : String(value ?? '');
 }
+const explicitIds=new Set<string>();
+export function catalogExplicit(id:string){return explicitIds.has(id)}
+function explicitBadge(item:Record<string,unknown>){
+  const badges=item.badges??item.subtitle_badges;
+  return item.explicit===true || item.is_explicit===true || (Array.isArray(badges)&&badges.some(b=>{
+    const badge=record(b);
+    return ['MUSIC_EXPLICIT_BADGE','EXPLICIT','MUSIC_EXPLICIT'].includes(String(badge.icon_type)) || badge.label==='Explicit';
+  }));
+}
 export function catalogTracks(value: unknown): Track[] {
   const found: Track[] = [];
   const seen = new Set<object>();
@@ -58,10 +67,13 @@ export function catalogTracks(value: unknown): Track[] {
     if (['song', 'video'].includes(String(item.item_type)) || item.type === 'PlaylistPanelVideo') {
       const artists = Array.isArray(item.artists) ? item.artists.map(record) : [];
       const author = record(item.author);
+      if(typeof id==="string" && explicitBadge(item))explicitIds.add(id);
+      const images=item.thumbnails??record(item.thumbnail).contents??item.thumbnail;
+      const album=Array.isArray(images)?images.map(record).filter(i=>typeof i.url==='string'&&artistImage(i.url)).sort((a,b)=>Number(b.width)-Number(a.width))[0]:undefined;
       const parsed = trackSchema.safeParse({ videoId: id, title: text(item.title), author: artists.map(a => text(a.name)).join(', ') || text(author.name || item.author),
         artists: artists.length ? artists.map(a=>({author:text(a.name),authorId:text(a.channel_id)})).filter(a=>a.author) : undefined,
         authorId: artists[0]?.channel_id || author.channel_id || '', lengthSeconds: Number(record(item.duration).seconds) || 0,
-        videoThumbnails: [], musicVerified: true, musicSource: 'youtube-music' });
+        explicit: explicitIds.has(String(id)) || undefined, videoThumbnails: album?[{url:album.url}]:[], musicVerified: true, musicSource: 'youtube-music' });
       if (parsed.success) { found.push(parsed.data); musicIds.add(parsed.data.videoId); if(parsed.data.artists?.length){if(credits.size>500)credits.delete(credits.keys().next().value!);credits.set(parsed.data.videoId,parsed.data.artists);} }
     }
     for (const key of ['sections','contents','items','content','primary_renderer','songs']) visit(item[key]);
@@ -81,6 +93,11 @@ export async function catalogCredits(settings:Settings,track:Track){
 }
 type Results = { songs: Search | SearchContinuation; videos: Search | SearchContinuation };
 const pages = new Map<string, Results>();
+export function matchingArtists(query:string,artists:CatalogArtist[]){
+  const key=(s:string)=>s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu,'');
+  const wanted=key(query);
+  return wanted?artists.filter(a=>key(a.author)===wanted):[];
+}
 export async function catalogSearch(settings: Settings, query: string, page = 1, signal?: AbortSignal) {
   const key = settings.region + settings.catalogProxy + query;
   const music = (await client(settings, signal)).music;
@@ -90,7 +107,7 @@ export async function catalogSearch(settings: Settings, query: string, page = 1,
   if (page === 1) {
     const [songs, videos, artistResults] = await Promise.all([music.search(query, { type: 'song' }), music.search(query, { type: 'video' }), music.search(query,{type:'artist'}).catch(()=>undefined)]);
     results = { songs, videos };
-    artists = catalogArtists(artistResults);
+    artists = matchingArtists(query,catalogArtists(artistResults));
     if (pages.size > 30) pages.clear();
   } else {
     const previous = pages.get(key + ':' + (page - 1));

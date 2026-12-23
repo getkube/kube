@@ -1,5 +1,7 @@
+import {Glyph} from './Glyph';
+import {faDownload,faTrashCan,faFileArrowDown} from '@fortawesome/free-solid-svg-icons';
 import { useSyncExternalStore } from 'react';
-import { Download, Check, FileDown, Trash2, MonitorSpeaker, HardDrive } from 'lucide-react';
+import { Download, Check, MonitorSpeaker, HardDrive } from 'lucide-react';
 import { useApp } from './context';
 import { Modal } from './components';
 import { type Track, uniqueTracks } from './model';
@@ -26,14 +28,14 @@ export function DownloadActions({track,close}:{track:Track;close:()=>void}) {
   }
   return <>
     <button role="menuitem" disabled={pending.has(track.videoId)} onClick={download}>
-      {saved?<Trash2 size={16}/>:<Download size={16}/>}
+      <Glyph icon={saved?faTrashCan:faDownload}/>
       {saved?'Remove download':pending.has(track.videoId)?'Downloading…':'Download'}
     </button>
     <button role="menuitem" onClick={()=>{
       close();
       if(!saved)notify('Preparing audio file…');
       void saveToFiles(track,library.settings).catch(e=>notify(errorMessage(e)));
-    }}><FileDown size={16}/> Save to files</button>
+    }}><Glyph icon={faFileArrowDown}/> Save to files</button>
   </>;
 }
 

@@ -39,6 +39,7 @@ export function AppProvider({ initial, warning = '', children }: { initial: Libr
     update(old => ({ ...old, history: [listen, ...old.history.filter(h => h.at !== listen.at)].slice(0, 3000) }));
   });
   const player = playerRef.current;
+  useEffect(()=>player.enforceFilter(),[player,library.settings.allowExplicit]);
   const connection=useConnectedPlayer(player,account.user?.id,library,update,notify);
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => notify(''), 5000); return () => clearTimeout(timer); }, [notice]);
   useEffect(() => () => player.destroy(), [player]);

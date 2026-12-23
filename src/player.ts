@@ -1,6 +1,7 @@
-import { audioFormats, formatLabel, prepareAudio, type AudioFormat } from './audio-quality';
+import { bufferedAhead, audioFormats, formatLabel, prepareAudio, type AudioFormat } from './audio-quality';
 import { Capacitor } from '@capacitor/core';
 import { Invidious } from './api';
+import {catalogExplicit} from './catalog';
 import { NativePlayer } from './native';
 import { downloads, offlineAudio } from './downloads';
 import { rankRecommendations } from './recommendations';
@@ -21,6 +22,24 @@ export class Player {
   private generation = 0;
   private controller?: AbortController;
   private prefetch?: AbortController;
+  private warm?:{id:string;audio:HTMLAudioElement};
+  private audioEvents?:AbortController;
+  private listenToAudio(){
+    this.audioEvents?.abort();
+    const {signal}=this.audioEvents=new AbortController();
+    const listen=(event:string,fn:()=>void)=>this.audio.addEventListener(event,fn,{signal});
+    this.audio.preload = 'auto';
+    listen('timeupdate', () => { if (!this.priming) this.progress(this.audio.currentTime, this.audio.duration); });
+    listen('playing', () => { if (!this.priming) this.update({ playing: true, loading: false, error: '' }); });
+    listen('pause', () => { if (!this.priming) { this.update({ playing: false }); this.flush(); } });
+    listen('waiting', () => { if (this.playIntent) this.update({ loading: true }); });
+    listen('ended', () => { if (!this.priming) void this.ended(); });
+    listen('error', () => {
+      // During startup the play/buffer promise owns recovery. Handling the
+      // same error here too would skip a source or race the next track.
+      if (!this.starting && !this.priming && this.audio.error) void this.fallback();
+    });
+  }
   private listened = 0;
   private learning = true;
   private started = 0;
@@ -53,17 +72,7 @@ export class Player {
   private unsubscribeDownloads?:()=>void;
   private handlingEnd = false;
   constructor(private library: () => Library, private record: (listen: Listen) => void) {
-    this.audio.preload = 'auto';
-    this.audio.addEventListener('timeupdate', () => { if (!this.priming) this.progress(this.audio.currentTime, this.audio.duration); });
-    this.audio.addEventListener('playing', () => { if (!this.priming) this.update({ playing: true, loading: false, error: '' }); });
-    this.audio.addEventListener('pause', () => { if (!this.priming) { this.update({ playing: false }); this.flush(); } });
-    this.audio.addEventListener('waiting', () => { if (this.playIntent) this.update({ loading: true }); });
-    this.audio.addEventListener('ended', () => { if (!this.priming) void this.ended(); });
-    this.audio.addEventListener('error', () => {
-      // During startup the play/buffer promise owns recovery. Handling the
-      // same error here too would skip a source or race the next track.
-      if (!this.starting && !this.priming && this.audio.error) void this.fallback();
-    });
+    this.listenToAudio();
     if (this.native) {
       this.nativeTimer = setInterval(() => { void this.poll(); }, 1000);
       let saved=downloads.snapshot().items;
@@ -89,7 +98,11 @@ export class Player {
   snapshot = () => this.state;
   current = () => this.state.queue[this.state.index];
   private update(patch: Partial<PlayerState>) {
-    this.state = { ...this.state, ...patch }; this.listeners.forEach(l => l());
+    const previous=this.current();
+    const started=patch.playing===true&&!this.state.playing;
+    this.state = { ...this.state, ...patch };
+    if(!this.native&&this.state.playing&&(started||(patch.queue&&previous===this.current())))this.prefetchNext();
+    this.listeners.forEach(l => l());
     if ('mediaSession' in navigator && !this.native) navigator.mediaSession.playbackState = this.state.playing ? 'playing' : 'paused';
   }
   private progress(position: number, duration: number) {
@@ -131,7 +144,21 @@ export class Player {
     const track = this.sessionTrack;
     if (track && learnsFrom(track,this.library()) && this.listened >= 3 && this.library().settings.rememberHistory) this.record({ track, at: this.started, seconds: Math.round(this.listened), completed });
   }
+  private allowed=(t:Track)=>this.library().settings.allowExplicit!==false || !(t.explicit||catalogExplicit(t.videoId)||downloads.snapshot().items.get(t.videoId)?.track.explicit);
+  enforceFilter(){
+    if(this.state.error.includes("Explicit playback"))this.update({error:""});
+    const current=this.current();
+    if(!current)return;
+    if(!this.allowed(current))return this.stop();
+    const queue=this.state.queue.filter(this.allowed);
+    if(queue.length!==this.state.queue.length){
+      this.update({queue,index:queue.indexOf(current)});
+      void this.syncNativeQueue().catch(()=>this.stop());
+    }
+  }
   async play(track: Track, queue: Track[] = [track]) {
+    if(!this.allowed(track)){this.update({error:"Explicit playback is off in Settings."});return}
+    queue=queue.filter(this.allowed);
     this.flush();
     const list = uniqueTracks(queue.some(t => t.videoId === track.videoId) ? queue : [track, ...queue]);
     this.update({ queue: list, index: list.findIndex(t => t.videoId === track.videoId) });
@@ -142,6 +169,7 @@ export class Player {
     this.cancelFade();
     const generation = ++this.generation;
     this.prefetch?.abort();
+    if(this.warm?.id!==track.videoId||keepSession)this.clearWarm();
     this.buffering?.abort();
     this.startupReady = false;
     this.startPosition = resumeAt;
@@ -165,6 +193,7 @@ export class Player {
         return;
       }
       if(offline){
+        this.clearWarm();
         this.localUrl=offline;
         this.sources=[offline];this.formats=[];
         await this.trySources(generation,0);
@@ -173,6 +202,15 @@ export class Player {
       const api = new Invidious(this.library().settings);
       const detail = await api.video(track.videoId, this.controller.signal, track, keepSession);
       if (generation !== this.generation) return;
+      if(detail.track.explicit||catalogExplicit(track.videoId)){
+        const queue=this.state.queue.map(t=>t.videoId===track.videoId?{...t,explicit:true}:t);
+        this.update({queue});
+        if(!this.allowed(queue[this.state.index])){
+          this.stop();
+          this.update({error:'Explicit playback is off in Settings.'});
+          return;
+        }
+      }
       this.formats = audioFormats(detail.formats, this.library().settings.audioQuality, type => this.native || Boolean(this.audio.canPlayType(type)));
       // Signed proxy URLs can expire before cached metadata. Try the
       // instance's resolver too, without contacting another provider.
@@ -187,7 +225,6 @@ export class Player {
       this.update({ duration: detail.track.lengthSeconds || track.lengthSeconds, bufferTarget: Math.min(10, detail.track.lengthSeconds || 10) });
       if (!this.sources.length) throw new Error('This track has no supported audio stream. It may be restricted or unavailable.');
       await this.trySources(generation, 0);
-      if (generation === this.generation) this.prefetchNext();
     } catch (e) {
       if (generation === this.generation) { this.nativePreparing = false; this.update({ loading: false, playing: false, error: e instanceof Error ? e.message : 'Could not load track.' }); }
     }
@@ -205,23 +242,54 @@ export class Player {
       await NativePlayer.volume({ value: this.library().settings.volume });
       void this.syncNativeQueue().catch(() => {});
     } else {
+      const warm=this.warm;
+      const reuse=warm?.id===track.videoId && warm.audio.src===this.sources[this.sourceIndex] && !warm.audio.error;
+      if(reuse){
+        this.warm=undefined;
+        this.audio=warm.audio;
+        this.listenToAudio();
+      }else this.clearWarm();
       if (this.metadataSeek) this.audio.removeEventListener('loadedmetadata', this.metadataSeek);
       const seekStart = () => { if (generation === this.generation && this.startPosition > 0) this.audio.currentTime = this.startPosition; };
       this.metadataSeek = seekStart;
       this.audio.addEventListener('loadedmetadata', seekStart, { once: true });
-      this.audio.src = this.sources[this.sourceIndex];
-      if(this.localUrl)this.startupReady=true;
+      if(!reuse){
+        this.audio.src = this.sources[this.sourceIndex];
+        this.audio.load();
+      }
+      this.startupReady=!!this.localUrl || (reuse && bufferedAhead(this.audio)>=Math.min(10,this.audio.duration)-0.1);
       this.audio.volume = this.library().settings.volume;
-      this.audio.load();
       await this.playBuffered(generation);
     }
   }
+  private clearWarm(){
+    this.prefetch?.abort();
+    const audio=this.warm?.audio;
+    this.warm=undefined;
+    if(audio){audio.removeAttribute('src');audio.load()}
+  }
   private prefetchNext() {
-    const next = this.state.queue[this.state.index + 1];
-    if (!next || !next.musicVerified || downloads.snapshot().items.has(next.videoId)) return;
-    this.prefetch?.abort(); this.prefetch = new AbortController();
-    // Metadata only: no speculative audio downloads or additional catalog searches.
-    void new Invidious(this.library().settings).video(next.videoId, this.prefetch.signal, next).catch(() => {});
+    if(this.native)return;
+    const next=this.state.queue[this.state.index+1];
+    if(!next?.musicVerified||!this.allowed(next)||downloads.snapshot().items.has(next.videoId)){
+      this.clearWarm();return;
+    }
+    if(this.warm?.id===next.videoId&&!this.warm.audio.error)return;
+    this.clearWarm();
+    const {signal}=this.prefetch=new AbortController();
+    const settings=this.library().settings;
+    const api=new Invidious(settings);
+    void api.video(next.videoId,signal,next).then(detail=>{
+      if(signal.aborted||!this.allowed(next)||(detail.track.explicit&&settings.allowExplicit===false))return;
+      const audio=new Audio();
+      const [format]=audioFormats(detail.formats,settings.audioQuality,t=>Boolean(audio.canPlayType(t)));
+      if(!format)return;
+      this.warm={id:next.videoId,audio};
+      // Keep the element paused. Promote it, including its media buffer, on transition.
+      audio.preload='auto';
+      audio.src=api.stream(next.videoId,format.itag,format.url);
+      audio.load();
+    }).catch(()=>{}); // A failed preload falls back to normal playback on selection.
   }
   private async playBuffered(generation: number) {
     if (generation !== this.generation) return;
@@ -312,7 +380,17 @@ export class Player {
     await NativePlayer.upcoming({ tracks: this.state.queue.slice(this.state.index + 1).filter(track => track.musicVerified).map(track => ({ id: track.videoId, title: track.title, artist: track.author, url: downloads.snapshot().items.has(track.videoId) ? "offline:"+track.videoId : api.stream(track.videoId, this.formats[this.sourceIndex]?.itag || (this.library().settings.audioQuality === 'high' ? '251' : this.library().settings.audioQuality === 'low' ? '249' : '140')) })) });
     await NativePlayer.repeat({ mode: this.state.repeat });
   }
-  enqueue(track: Track) { this.update({ queue: [...this.state.queue, track] }); void this.syncNativeQueue().catch(() => this.failPlayback()); }
+  playNext(track:Track){
+    if(!this.allowed(track))return;
+    if(!this.current()){void this.play(track);return}
+    const queue=[...this.state.queue];
+    const existing=queue.findIndex((t,i)=>i>this.state.index&&t.videoId===track.videoId);
+    if(existing>=0)queue.splice(existing,1);
+    queue.splice(this.state.index+1,0,track);
+    this.update({queue});
+    void this.syncNativeQueue().catch(()=>this.failPlayback());
+  }
+  enqueue(track: Track) { if(!this.allowed(track))return; this.update({ queue: [...this.state.queue, track] }); void this.syncNativeQueue().catch(() => this.failPlayback()); }
   remove(index: number) {
     if (index === this.state.index) return;
     this.update({ queue: this.state.queue.filter((_, i) => i !== index), index: index < this.state.index ? this.state.index - 1 : this.state.index });
@@ -327,7 +405,7 @@ export class Player {
   reorder(from: number, to: number) {
     if (!Number.isInteger(from) || !Number.isInteger(to) || from<=this.state.index || to<=this.state.index || from>=this.state.queue.length || to>=this.state.queue.length || from===to) return;
     const queue=[...this.state.queue];const [track]=queue.splice(from,1);queue.splice(to,0,track);
-    this.update({queue});this.prefetchNext();void this.syncNativeQueue().catch(()=>this.failPlayback());
+    this.update({queue});void this.syncNativeQueue().catch(()=>this.failPlayback());
   }
   shuffle() {
     const past = this.state.queue.slice(0, this.state.index + 1), future = this.state.queue.slice(this.state.index + 1);
@@ -353,7 +431,7 @@ export class Player {
         const related = await api.related(this.current().videoId);
         if (generation !== this.generation) return;
         const queued = new Set(this.state.queue.map(t => t.videoId));
-        const candidates = rankRecommendations(related.filter(t => !queued.has(t.videoId)), this.library()).slice(0, 12).map(r => r.track);
+        const candidates = rankRecommendations(related.filter(t => this.allowed(t) && !queued.has(t.videoId)), this.library()).slice(0, 12).map(r => r.track);
         if (candidates.length) { this.update({ queue: [...this.state.queue, ...candidates], index: this.state.queue.length }); return this.load(); }
       } catch (e) { if (generation === this.generation) this.update({ error: e instanceof Error ? e.message : 'Could not extend the queue.' }); }
       if (generation !== this.generation) return;
@@ -363,7 +441,7 @@ export class Player {
   private async ended() { this.handlingEnd = true; try { await this.next(true); } finally { this.handlingEnd = false; } }
   stop() {
     this.cancelFade();
-    this.prefetch?.abort();
+    this.clearWarm();
     this.flush(); ++this.generation; this.nativePreparing = false; this.playIntent = false; this.buffering?.abort(); this.controller?.abort(); this.sources = [];
     this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load();
     this.clearLocal();
@@ -371,5 +449,5 @@ export class Player {
     this.sessionTrack = undefined; this.listened = 0;
     this.update({ playing: false, loading: false, position: 0, error: '', index: -1, queue: [] });
   }
-  destroy() { this.unsubscribeDownloads?.(); this.stop(); clearInterval(this.nativeTimer); this.listeners.clear(); }
+  destroy() { this.audioEvents?.abort(); this.unsubscribeDownloads?.(); this.stop(); clearInterval(this.nativeTimer); this.listeners.clear(); }
 }

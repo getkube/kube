@@ -3,7 +3,7 @@
 use reqwest::{Client, Url};
 use serde_json::Value;
 use std::time::Duration;
-use tauri::State;
+use tauri::{Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
@@ -99,12 +99,30 @@ fn release_notes(app: tauri::AppHandle) -> Result<(), String> {
     app.opener().open_url("https://github.com/getkube/kube/releases", None::<&str>).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn open_mini(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "main" { return Err("Open from the main window".into()); }
+    if let Some(mini) = window.get_webview_window("mini") {
+        mini.unminimize().map_err(|e| e.to_string())?;
+        return mini.set_focus().map_err(|e| e.to_string());
+    }
+    tauri::WebviewWindowBuilder::new(window.app_handle(), "mini", tauri::WebviewUrl::App("index.html".into()))
+        .title("Kube mini player").inner_size(420.0, 144.0).min_inner_size(164.0, 64.0)
+        .resizable(true).always_on_top(true).build().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn main() {
     let client = Client::builder().redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(18)).build().expect("HTTP client");
     tauri::Builder::default().manage(client)
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init()).plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![request_json, catalog_request, download_audio, export_audio, release_notes])
+        .on_window_event(|window,event| {
+            if window.label()=="main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                if let Some(mini)=window.get_webview_window("mini") { let _=mini.destroy(); }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![open_mini, request_json, catalog_request, download_audio, export_audio, release_notes])
         .run(tauri::generate_context!()).expect("Kube desktop");
 }

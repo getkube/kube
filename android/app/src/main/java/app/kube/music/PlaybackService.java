@@ -20,7 +20,7 @@ public class PlaybackService extends MediaSessionService {
     @Override public void onCreate() {
         super.onCreate();
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
-            .setBufferDurationsMs(10000, 300000, 10000, 2000)
+            .setBufferDurationsMs(10000, 30000, 10000, 2000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build();
         // Public media proxies can reject the default Media3 user-agent. Use the
@@ -30,6 +30,7 @@ public class PlaybackService extends MediaSessionService {
         ExoPlayer player = new ExoPlayer.Builder(this).setLoadControl(loadControl)
             .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
             .build();
+        player.setPreloadConfiguration(new ExoPlayer.PreloadConfiguration(10_000_000L));
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true);
         player.setHandleAudioBecomingNoisy(true);
         player.setWakeMode(C.WAKE_MODE_NETWORK);

@@ -3,7 +3,7 @@ import { trackSchema, type Track } from './model';
 
 // Never relay stream URLs, thumbnails, account details or local file paths.
 const song = trackSchema.pick({videoId:true,title:true,author:true,authorId:true,lengthSeconds:true,
-  musicSource:true,musicVerified:true,artists:true});
+  explicit:true,musicSource:true,musicVerified:true,artists:true});
 export const wireTrack = (track:Track) => song.parse(track);
 const songs = z.array(song).min(1).max(2000);
 const position = z.number().nonnegative();
@@ -14,7 +14,7 @@ export const command = z.discriminatedUnion('action', [
   z.object({action:z.literal('quality'),value:z.enum(['high','normal','low'])}),
   z.object({action:z.literal('seek'), value:position, id:trackSchema.shape.videoId}),
   z.object({action:z.literal('volume'), value:level}),
-  z.object({action:z.literal('enqueue'), track:song}),
+  z.object({action:z.enum(['enqueue','playNext']), track:song}),
   z.object({action:z.literal('play'), track:song, queue:songs}),
   z.object({action:z.literal('remove'), index, revision:z.string().uuid()}),
   z.object({action:z.literal('reorder'), from:index, to:index, revision:z.string().uuid()}),

@@ -98,7 +98,7 @@ test('expanded player preserves playback, manages queue, exposes tabs and update
     node.style.removeProperty('scroll-snap-type');
   });
   await page.mouse.move(200,400);
-  await page.mouse.wheel(0,550);
+  await page.mouse.wheel(0,32);
   const tabOffset=async()=>Math.abs((await tabs.boundingBox())!.y-(await header.boundingBox())!.y-52);
   await expect.poll(tabOffset).toBeLessThan(2);
   await page.screenshot({path:'test-results/docked-queue.png'});
@@ -106,7 +106,7 @@ test('expanded player preserves playback, manages queue, exposes tabs and update
   await expect(lyrics).toHaveCSS('border-radius','28px');
   await tabs.screenshot({path:'test-results/tab-hover.png'});
   await page.mouse.move(200,400);
-  await page.mouse.wheel(0,-550);
+  await page.mouse.wheel(0,-32);
   await expect.poll(()=>layout.evaluate(node=>node.scrollTop)).toBe(0);
   const swipe=await page.context().newCDPSession(page);
   await swipe.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});

@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('kubeDesktop', {
+  openMini: () => ipcRenderer.invoke('kube:mini'),
   isAlwaysOnTop: () => ipcRenderer.invoke('kube:always-on-top'),
   setAlwaysOnTop: enabled => ipcRenderer.invoke('kube:always-on-top', enabled),
   catalogRequest: (path, body) => ipcRenderer.invoke('kube:catalog', path, body),

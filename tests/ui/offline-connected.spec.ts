@@ -121,3 +121,87 @@ test('a second signed-in device mirrors the queue and sends controls without loa
   await expect(other.getByText(/^Controlling /)).toHaveCount(0);
   expect(audioRequests).toBe(0);
 });
+
+test('mini player controls the main session without loading audio again',async({page,context})=>{
+  await setup(page);
+  await page.route('https://kube.jamesd.uk/api/**',r=>r.fulfill({status:401,json:{}}));
+  await page.goto('/');
+  await page.getByRole('navigation',{name:'Library shortcuts'}).getByRole('button',{name:/Liked songs/}).click();
+  await page.getByRole('button',{name:'Play liked songs'}).click();
+  await expect(page).toHaveTitle('Kube - [playing Song 1]');
+  const popup=context.waitForEvent('page',{timeout:5000});
+  await page.getByRole('button',{name:'Open mini player'}).click();
+  const mini=await popup;
+  await expect(mini.getByText('Song 1')).toBeVisible();
+  await mini.getByRole('button',{name:'Pause'}).click();
+  await expect(page).toHaveTitle('Kube - [paused Song 1]');
+  await mini.getByRole('button',{name:'Next track'}).click();
+  await expect(page).toHaveTitle('Kube - [playing Song 2]');
+  await mini.setViewportSize({width:380,height:132});
+  await mini.screenshot({path:'test-results/mini-window.png'});
+  await mini.setViewportSize({width:164,height:64});
+  await expect(mini.getByRole('button',{name:'Next track'})).toBeInViewport();
+  await mini.screenshot({path:'test-results/mini-narrow.png'});
+  await mini.close();
+  await expect(page).toHaveTitle('Kube - [playing Song 2]');
+  await page.getByRole('button',{name:'Options for Song 1'}).click();
+  await page.getByRole('menuitem',{name:'Play next'}).click();
+  await page.getByRole('button',{name:'Show queue',exact:true}).click();
+  await expect(page.locator('.queue-song strong')).toHaveText(['Song 1','Song 2','Song 1']);
+  await page.getByRole('button',{name:'Next track',exact:true}).click();
+  await expect(page).toHaveTitle('Kube - [playing Song 1]');
+});
+
+test('desktop mini window mirrors controls over its channel without a second stream',async({page,context})=>{
+  await setup(page);
+  await page.addInitScript(()=>Object.assign(window,{kubeDesktop:{openMini:()=>Promise.resolve(),request:(url:string)=>fetch(url).then(r=>r.json()),updateStatus:()=>Promise.reject(),onUpdate:()=>()=>{}}}));
+  await page.route('https://kube.jamesd.uk/api/**',r=>r.fulfill({status:401,json:{}}));
+  await page.goto('/');
+  await page.getByRole('navigation',{name:'Library shortcuts'}).getByRole('button',{name:/Liked songs/}).click();
+  await page.getByRole('button',{name:'Play liked songs'}).click();
+  await expect(page).toHaveTitle('Kube - [playing Song 1]');
+  const mini=await context.newPage();
+  let streams=0;
+  mini.on('request',r=>{if(r.url().includes('videoplayback'))streams++});
+  await mini.addInitScript(()=>Object.assign(window,{isTauri:true,__TAURI_INTERNALS__:{metadata:{currentWindow:{label:'mini'}}}}));
+  await mini.route('https://**',r=>r.abort());
+  await mini.setViewportSize({width:420,height:144});
+  await mini.goto('/');
+  await expect(mini.getByText('Song 1')).toBeVisible();
+  await mini.getByRole('button',{name:'Pause'}).click();
+  await expect(page).toHaveTitle('Kube - [paused Song 1]');
+  await mini.getByRole('slider').click();
+  await expect.poll(async()=>Number(await page.getByRole('slider',{name:'Playback position'}).inputValue())).toBeCloseTo(20,0);
+  await mini.getByRole('button',{name:'Next track'}).click();
+  await expect(mini.getByText('Song 2')).toBeVisible();
+  await expect(page).toHaveTitle('Kube - [playing Song 2]');
+  expect(streams).toBe(0);
+});
+
+test('queue buffers the next song and reuses the prepared element, and placeholder artwork falls back',async({page})=>{
+  await setup(page);
+  await page.route('https://kube.jamesd.uk/api/**',r=>r.fulfill({status:401,json:{}}));
+  const requests:string[]=[];
+  page.on('request',req=>{
+    const url=new URL(req.url());
+    if(url.pathname==='/videoplayback')requests.push(url.searchParams.get('id')!);
+  });
+  await page.route('https://music.test/vi/**',route=>{
+    const small=route.request().url().includes('maxresdefault');
+    return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="'+(small?120:480)+'" height="'+(small?90:360)+'"/>'});
+  });
+  await page.goto('/');
+  await page.getByRole('navigation',{name:'Library shortcuts'}).getByRole('button',{name:/Liked songs/}).click();
+  await page.getByRole('button',{name:'Play liked songs'}).click();
+  await expect(page).toHaveTitle('Kube - [playing Song 1]');
+  await expect.poll(()=>requests.includes('lmnopqrstuv')).toBe(true);
+  await page.getByRole('button',{name:'Expand now playing'}).click();
+  await expect(page.locator('.np-main > .cover img')).toHaveAttribute('src',/hqdefault/);
+  await page.locator('.np-main > .cover').click({button:'right'});
+  const menu=page.getByRole('dialog',{name:'Song options'});
+  await expect(menu.getByRole('menuitem',{name:'Open mini player'})).toBeVisible();
+  await menu.getByRole('button',{name:'Close dialog'}).click();
+  await page.getByRole('button',{name:'Next song',exact:true}).click();
+  await expect(page).toHaveTitle('Kube - [playing Song 2]');
+  expect(requests.filter(id=>id==='lmnopqrstuv')).toHaveLength(1);
+});

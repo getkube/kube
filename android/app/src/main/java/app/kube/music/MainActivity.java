@@ -15,22 +15,21 @@ public class MainActivity extends BridgeActivity {
         // Capacitor SystemBars owns cutout/keyboard insets. Extra content padding
         // would apply those insets twice on recent Android WebViews.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        hideSystemBars();
+        showSystemBars();
     }
 
     @Override public void onResume() {
         super.onResume();
-        hideSystemBars();
+        showSystemBars();
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) hideSystemBars();
+        if (hasFocus) showSystemBars();
     }
 
-    private void hideSystemBars() {
+    private void showSystemBars() {
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-        controller.hide(WindowInsetsCompat.Type.systemBars());
+        controller.show(WindowInsetsCompat.Type.systemBars());
     }
 }

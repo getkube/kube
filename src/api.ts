@@ -1,4 +1,4 @@
-import { catalogSearch, catalogHome, catalogArtist, catalogRelated, catalogClassify } from './catalog';
+import { catalogExplicit, catalogSearch, catalogHome, catalogArtist, catalogRelated, catalogClassify } from './catalog';
 import { isTauri, invoke } from '@tauri-apps/api/core';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { trackSchema, tracksFrom, type Track, type Settings } from './model';
@@ -7,6 +7,7 @@ import type { UpdateStatus } from './update-types';
 
 declare global {
   interface Window { kubeDesktop?: {
+    openMini?:()=>Promise<void>;
     isAlwaysOnTop: () => Promise<boolean>;
     setAlwaysOnTop: (enabled: boolean) => Promise<boolean>;
     catalogRequest?: (path: string, body: string) => Promise<string>;
@@ -64,7 +65,7 @@ export class Invidious {
     let failures = 0;
     let failure: unknown;
     const verified = await mapMusicPage(candidates, async (track): Promise<Track | undefined> => {
-      try { return await catalogClassify(this.settings, track, signal) ? { ...track, musicVerified: true, musicSource: 'youtube-music' as const } : undefined; }
+      try { return await catalogClassify(this.settings, track, signal) ? { ...track, explicit:track.explicit||catalogExplicit(track.videoId), musicVerified: true, musicSource: 'youtube-music' as const } : undefined; }
       catch (error) {
         signal?.throwIfAborted();
         if (error instanceof ApiError && /HTTP (404|410)/.test(error.message)) return undefined;

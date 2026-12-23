@@ -13,6 +13,7 @@ const distance=(a:number,b:number)=>Math.abs(a-b);
 export function runCommand(player:Player, cmd:Command, revision:string, update:Update){
   switch(cmd.action){
     case 'play': return player.play(trackSchema.parse(cmd.track),cmd.queue.map(t=>trackSchema.parse(t)));
+    case 'playNext': return player.playNext(trackSchema.parse(cmd.track));
     case 'enqueue': return player.enqueue(trackSchema.parse(cmd.track));
     case 'seek': if(player.current()?.videoId===cmd.id)player.seek(cmd.value); return;
     case 'quality':
@@ -36,7 +37,7 @@ export class RemotePlayer {
   private closed=false;
   private at=0;
   revision='';
-  constructor(readonly host:string,readonly label:string, session:Session, private notify:Notify){
+  constructor(readonly host:string,readonly label:string, session:Session, private notify:Notify,private allowed:(track:Track)=>boolean=()=>true){
     this.state={...session.state,queue:[]};
     this.receive(session);
   }
@@ -73,9 +74,11 @@ export class RemotePlayer {
     this.sliders.set(cmd.action,setTimeout(()=>void this.send(cmd),120));
   }
   play(track:Track,queue:Track[]=[track]){
-    return this.send({action:'play',track:wireTrack(track),queue:queue.map(wireTrack)});
+    if(!this.allowed(track)){this.notify('Explicit playback is off in Settings.');return Promise.resolve()}
+    return this.send({action:'play',track:wireTrack(track),queue:queue.filter(this.allowed).map(wireTrack)});
   }
-  enqueue(track:Track){void this.send({action:'enqueue',track:wireTrack(track)})}
+  playNext(track:Track){if(!this.allowed(track))return;void this.send({action:'playNext',track:wireTrack(track)})}
+  enqueue(track:Track){if(!this.allowed(track))return;void this.send({action:'enqueue',track:wireTrack(track)})}
   remove(index:number){void this.send({action:'remove',index,revision:this.revision})}
   reorder(from:number,to:number){void this.send({action:'reorder',from,to,revision:this.revision})}
   shuffle(){void this.send({action:'shuffle'})}
@@ -158,7 +161,7 @@ export function useConnectedPlayer(local:Player,user:string|undefined,library:Li
             if(local.snapshot().playing||local.snapshot().loading){again=true;return}
             if(controller?.host!==session.host){
               if(!session.queue)return;
-              detach();controller=new RemotePlayer(session.host,session.label,session,notify);setRemote(controller);
+              detach();controller=new RemotePlayer(session.host,session.label,session,notify,t=>latest.current.library.settings.allowExplicit!==false||!t.explicit);setRemote(controller);
             }else controller.receive(session);
             lastSeen=Date.now()-session.age;delay=1200;
           }else if(controller)detach();

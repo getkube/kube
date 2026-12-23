@@ -7,7 +7,7 @@ export function rankRecommendations(candidates: Track[], library: Library, relat
   const words = new Map<string, number>();
   const recentlyPlayed = new Map<string, number>();
   const liked = new Set(library.liked.filter(t=>learnsFrom(t,library)).map(t => t.videoId));
-  const hidden = new Set(library.hidden);
+
   const followed = new Set(library.artists.filter(a=>!library.tasteExcludedArtists.some(x=>x.key===artistKey(a))).map(artistKey));
   for (const t of library.liked.filter(t=>learnsFrom(t,library))) {
     affinities.set(artistKey(t), (affinities.get(artistKey(t)) || 0) + 3);
@@ -21,7 +21,7 @@ export function rankRecommendations(candidates: Track[], library: Library, relat
     affinities.set(artistKey(h.track), (affinities.get(artistKey(h.track)) || 0) + weight);
     recentlyPlayed.set(h.track.videoId, Math.min(age, recentlyPlayed.get(h.track.videoId) ?? Infinity));
   }
-  const scored = uniqueTracks(candidates).filter(t => !hidden.has(t.videoId) && (t.lengthSeconds >= 45 || (t.musicSource === 'youtube-music' && t.lengthSeconds === 0)) && t.lengthSeconds <= 3600 && !t.liveNow).map(track => {
+  const scored = uniqueTracks(candidates).filter(t => discoverable(t,library,now) && (t.lengthSeconds >= 45 || (t.musicSource === 'youtube-music' && t.lengthSeconds === 0)) && t.lengthSeconds <= 3600 && !t.liveNow).map(track => {
     const key = artistKey(track);
     const affinity = Math.max(-3, Math.min(8, affinities.get(key) || 0));
     const familiar = affinity > 0 || followed.has(key);
@@ -45,6 +45,25 @@ export function rankRecommendations(candidates: Track[], library: Library, relat
     const key = artistKey(item.track); counts.set(key, (counts.get(key) || 0) + 1);
   }
   return result;
+}
+export function discoverable(t:Track,library:Library,now=Date.now()){
+  return !library.hidden.includes(t.videoId) && (library.settings.hiddenUntil?.[t.videoId]??0)<=now &&
+    !(library.settings.allowExplicit===false&&t.explicit);
+}
+export function quickDial(library:Library,candidates:Track[],now=Date.now()){
+  const plays=new Map<string,{track:Track;count:number;at:number}>();
+  for(const h of library.history){
+    if((!h.completed&&h.seconds<Math.min(20,h.track.lengthSeconds*0.5))||!learnsFrom(h.track,library))continue;
+    const old=plays.get(h.track.videoId);
+    plays.set(h.track.videoId,{track:h.track,count:(old?.count??0)+1,at:Math.max(h.at,old?.at??0)});
+  }
+  const eligible=(t:Track)=>discoverable(t,library,now)&&learnsFrom(t,library);
+  const history=[...plays.values()].filter(h=>eligible(h.track));
+  const frequent=history.filter(h=>h.count>1).sort((a,b)=>b.count-a.count||b.at-a.at).map(h=>h.track);
+  const recent=history.filter(h=>h.count===1).sort((a,b)=>b.at-a.at).map(h=>h.track);
+  const fresh=candidates.filter(t=>!plays.has(t.videoId)&&eligible(t));
+  return uniqueTracks([...frequent.slice(0,4),...recent.slice(0,3),...fresh.slice(0,2),
+    ...frequent,...recent,...fresh,...library.liked.filter(eligible)]).slice(0,9);
 }
 export async function recommendations(api: Invidious, library: Library, signal?: AbortSignal) {
   const seeds = uniqueTracks([...library.history.filter(h => h.seconds >= 30 && learnsFrom(h.track,library)).slice(0, 10).map(h => h.track), ...library.liked.filter(t=>learnsFrom(t,library))]).slice(0, 3);
